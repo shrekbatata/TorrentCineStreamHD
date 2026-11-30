@@ -166,9 +166,10 @@ async function carregarMidia() {
       statsEl.textContent = `YouTube HD (${data.author || "Oficial"}) • Pronto`;
       salvarNoHistorico(ytTituloAtual, link);
 
-      if (ytIframe) 
-        const embedHost = "www.youtube-nocookie" + ".com";
-ytIframe.src = `https://${embedHost}/embed/${encodeURIComponent(data.videoId)}?autoplay=1&rel=0`;
+      if (ytIframe) {
+  const embedHost = "www.youtube-nocookie" + ".com";
+  ytIframe.src = `https://${embedHost}/embed/${encodeURIComponent(data.videoId)}?autoplay=1&rel=0`;
+}
 
       }
 
