@@ -275,3 +275,112 @@ function tocar(offset = 0) {
   if (currentMode === "youtube") {
     const streamUrl = `/yt-stream?url=${encodeURIComponent(currentLink)}&height=${encodeURIComponent(quality)}`;
     const downloadUrl = `/yt-stream?url=${encodeURIComponent(currentLink)}&height=${encodeURIComponent(quality)}&download=1&title=${encodeURIComponent(ytTituloAtual)}`;
+        const mp3Url = `/yt-stream?url=${encodeURIComponent(currentLink)}&format=mp3&download=1&title=${encodeURIComponent(ytTituloAtual)}`;
+
+    const dlBtn = document.getElementById("ytDownloadBtn");
+    if (dlBtn) {
+      dlBtn.href = downloadUrl;
+      dlBtn.style.display = "inline-block";
+    }
+    const mp3Btn = document.getElementById("ytMp3Btn");
+    if (mp3Btn) {
+      mp3Btn.href = mp3Url;
+      mp3Btn.style.display = "inline-block";
+    }
+
+    video.src = streamUrl;
+    video.load();
+    video.play().catch(() => {});
+  } else {
+    const audio = document.getElementById("audioSel").value || 1;
+    const q = quality === "auto" ? "720" : quality;
+    video.src = `/stream?magnet=${encodeURIComponent(currentLink)}&audio=${audio}&quality=${q}&start=${currentOffset}`;
+    mudarLegenda();
+    video.play().catch(() => {});
+  }
+  playBtn.textContent = "⏸ Pausar";
+}
+
+function trocarQualidadeMidia() {
+  tocar(currentMode === "youtube" ? 0 : currentOffset);
+}
+
+function mudarLegenda() {
+  if (currentMode !== "torrent") return;
+  Array.from(video.querySelectorAll("track")).forEach((t) => t.remove());
+  const extIdx = document.getElementById("subSel").value;
+  if (extIdx !== "") {
+    const track = document.createElement("track");
+    track.kind = "subtitles";
+    track.label = "Legenda";
+    track.srclang = "pt";
+    track.default = true;
+    track.src = `/sub?magnet=${encodeURIComponent(currentLink)}&extIdx=${extIdx}&start=${currentOffset}`;
+    video.appendChild(track);
+  }
+}
+
+function togglePlay() {
+  if (!video.src) return;
+  if (video.paused) {
+    video.play();
+    playBtn.textContent = "⏸ Pausar";
+  } else {
+    video.pause();
+    playBtn.textContent = "▶ Tocar";
+  }
+}
+
+function pularSlider(val) {
+  isDraggingSlider = false;
+  tocar(Number(val));
+}
+
+function atualizarPreviewTempo(val) {
+  isDraggingSlider = true;
+  document.getElementById("tempoAtualLabel").textContent = `Assistindo: ${formatarTempo(val)}`;
+}
+
+video.addEventListener("timeupdate", () => {
+  if (isDraggingSlider) return;
+  const atual = currentOffset + video.currentTime;
+  seekSlider.value = Math.min(totalDuration, atual);
+  document.getElementById("tempoAtualLabel").textContent = `Assistindo: ${formatarTempo(atual)}`;
+});
+
+video.addEventListener("play", () => { playBtn.textContent = "⏸ Pausar"; });
+video.addEventListener("pause", () => { playBtn.textContent = "▶ Tocar"; });
+
+function toggleMute() {
+  video.muted = !video.muted;
+  document.getElementById("volIcon").textContent = video.muted || video.volume === 0 ? "🔇" : "🔊";
+}
+
+function mudarVolume(val) {
+  video.volume = Number(val);
+  video.muted = video.volume === 0;
+  document.getElementById("volIcon").textContent = video.muted ? "🔇" : "🔊";
+}
+
+function toggleFullscreen() {
+  const box = document.getElementById("playerBox");
+  if (!document.fullscreenElement) {
+    box.requestFullscreen?.();
+  } else {
+    document.exitFullscreen?.();
+  }
+}
+
+function mostrarHud() {
+  const box = document.getElementById("playerBox");
+  box.classList.remove("hide-hud");
+  clearTimeout(hudTimer);
+  hudTimer = setTimeout(() => {
+    if (document.fullscreenElement && !video.paused) {
+      box.classList.add("hide-hud");
+    }
+  }, 3000);
+}
+
+renderizarHistorico();
+
