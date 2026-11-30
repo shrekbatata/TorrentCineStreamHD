@@ -270,187 +270,90 @@ app.get("/sub", async (req, res) => {
   }
 });
 
-// --- ROTAS DO YOUTUBE ---
+// --- ROTAS DO YOUTUBE (SOLUÇÃO 1: OEMBED + DOWNLOAD VIA API EXTERNA) ---
 
-const SECRET_COOKIES = "/etc/secrets/yt_cookies.txt";
-const COOKIES_PATH = "/tmp/yt_cookies.txt";
-
-if (fs.existsSync(SECRET_COOKIES)) {
-  fs.copyFileSync(SECRET_COOKIES, COOKIES_PATH);
-  console.log("Cookies do YouTube carregados com sucesso em /tmp!");
-} else {
-  console.log("AVISO: Secret file /etc/secrets/yt_cookies.txt não encontrado.");
+function extrairVideoIdYouTube(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.hostname.includes("youtu.be")) {
+      return u.pathname.replace("/", "").split("/");
+    }
+    if (u.searchParams.get("v")) {
+      return u.searchParams.get("v");
+    }
+    const match = u.pathname.match(/\/(shorts|embed|live)\/([^/?#&]+)/);
+    if (match) return match;
+  } catch {}
+  return "";
 }
 
-const YTDLP_COMMON_ARGS = [
-  "--no-playlist",
-  "--no-warnings",
-  "--force-ipv4",
-  "--js-runtimes",
-  "node",
-  "--extractor-args",
-  "youtube:player_client=tv,web_embedded,android_vr"
-];
-
-app.get("/yt-info", (req, res) => {
+app.get("/yt-info", async (req, res) => {
   const videoUrl = req.query.url;
-  if (!videoUrl || !isValidYouTubeUrl(videoUrl)) {
+  const videoId = extrairVideoIdYouTube(videoUrl);
+  if (!videoId) {
     return res.status(400).json({ error: "Link do YouTube inválido." });
   }
 
-  execFile(
-    "yt-dlp",
-    ["-J", ...YTDLP_COMMON_ARGS, videoUrl],
-    { maxBuffer: 15 * 1024 * 1024 },
-    (error, stdout, stderr) => {
-      if (error && !stdout) {
-        const msg = (stderr || error.message || "").split("\n").find(l => l.includes("ERROR:")) || stderr || error.message;
-        console.error("yt-dlp error:", stderr || error.message);
-        return res.status(500).json({
-          error: msg.slice(0, 180)
-        });
-      }
+  try {
+    const oembedUrl = `https://youtube.com{encodeURIComponent(videoId)}&format=json`;
+    const resp = await fetch(oembedUrl);
+    if (!resp.ok) throw new Error("Vídeo indisponível ou privado.");
+    const data = await resp.json();
 
-      try {
-        const jsonStart = stdout.indexOf("{");
-        if (jsonStart === -1) {
-          throw new Error((stderr || "Resposta vazia do yt-dlp").slice(0, 160));
-        }
-        const info = JSON.parse(stdout.slice(jsonStart));
-        const formats = Array.isArray(info.formats) ? info.formats : [];
-
-        const candidates = formats
-          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
-          .map((f) => {
-            const height = Number(f.height);
-            const fps = Number(f.fps) || 30;
-            const hasAudio = Boolean(f.acodec && f.acodec !== "none");
-            const label = `${height}p${fps > 30 ? fps : ""}`;
-
-            return {
-              formatId: String(f.format_id),
-              label,
-              height,
-              fps,
-              ext: f.ext || "mp4",
-              hasAudio,
-              filesize: f.filesize || f.filesize_approx || null
-            };
-          });
-
-        const byLabel = new Map();
-        for (const fmt of candidates) {
-          const current = byLabel.get(fmt.label);
-          const score = (item) => (item.hasAudio ? 1000 : 0) + item.fps;
-          if (!current || score(fmt) > score(current)) {
-            byLabel.set(fmt.label, fmt);
-          }
-        }
-
-        const qualities = Array.from(byLabel.values()).sort((a, b) => {
-          if (b.height !== a.height) return b.height - a.height;
-          return b.fps - a.fps;
-        });
-
-        return res.json({
-          title: info.title || "Vídeo do YouTube",
-          duration: Number(info.duration) || 0,
-          thumbnail: info.thumbnail || "",
-          qualities
-        });
-      } catch (err) {
-        console.error("Erro parse yt-dlp:", err.message, stderr);
-        return res.status(500).json({ error: err.message.slice(0, 180) });
-      }
-    }
-  );
+    return res.json({
+      videoId,
+      title: data.title || "Vídeo do YouTube",
+      author: data.author_name || "YouTube"
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Falha ao obter título do YouTube." });
+  }
 });
 
-app.get("/yt-stream", (req, res) => {
-  const { url: videoUrl, height = "best", download = "0", format = "mp4", title = "video" } = req.query;
-  if (!videoUrl || !isValidYouTubeUrl(videoUrl)) {
-    return res.status(400).send("URL do YouTube inválida.");
-  }
+app.get("/yt-download", async (req, res) => {
+  const { url: videoUrl, format = "mp4", quality = "720" } = req.query;
+  const videoId = extrairVideoIdYouTube(videoUrl);
+  if (!videoId) return res.status(400).send("Link do YouTube inválido.");
 
-  const safeName = sanitizeFilename(title);
+  const watchUrl = `https://youtube.com{videoId}`;
+  const isAudio = format === "mp3";
 
-  // MODO DOWNLOAD MP3 (SOMENTE YOUTUBE)
-  if (format === "mp3") {
-    res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
-
-    const args = [
-      "-f",
-      "bestaudio/best",
-      "--extract-audio",
-      "--audio-format",
-      "mp3",
-      "--audio-quality",
-      "0",
-      ...YTDLP_COMMON_ARGS,
-      "-o",
-      "-",
-      videoUrl
-    ];
-
-    const proc = spawn("yt-dlp", args);
-    proc.stdout.pipe(res);
-
-    proc.stderr.on("data", (data) => {
-      console.log("yt-dlp mp3:", data.toString());
-    });
-
-    proc.on("error", (err) => {
-      console.error("Erro ao iniciar yt-dlp mp3:", err.message);
-      if (!res.headersSent) res.status(500).end();
-    });
-
-    req.on("close", () => {
-      if (!proc.killed) proc.kill("SIGKILL");
-    });
-    return;
-  }
-
-  // MODO VÍDEO MP4
-   let formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best";
-  if (height !== "best" && height !== "max" && !Number.isNaN(Number(height))) {
-    const h = Number(height);
-    formatSelector = `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`;
-  }
-
-
-  res.setHeader("Content-Type", "video/mp4");
-  if (download === "1") {
-    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
-  }
-
-  const args = [
-    "-f",
-    formatSelector,
-    "--merge-output-format",
-    "mp4",
-    ...YTDLP_COMMON_ARGS,
-    "-o",
-    "-",
-    videoUrl
+  const cobaltInstances = [
+    "https://cobalt.tools",
+    "https://kwiatekmiki.com",
+    "https://timelessnesses.me"
   ];
 
-  const proc = spawn("yt-dlp", args);
+  for (const base of cobaltInstances) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const r = await fetch(`${base}/`, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          url: watchUrl,
+          videoQuality: quality === "best" ? "1080" : String(quality),
+          audioFormat: "mp3",
+          downloadMode: isAudio ? "audio" : "auto"
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
 
-  proc.stdout.pipe(res);
+      if (r.ok) {
+        const json = await r.json();
+        if (json && json.url) {
+          return res.redirect(json.url);
+        }
+      }
+    } catch {}
+  }
 
-  proc.stderr.on("data", (data) => {
-    console.log("yt-dlp stream:", data.toString());
-  });
-
-  proc.on("error", (err) => {
-    console.error("Erro ao iniciar yt-dlp:", err.message);
-    if (!res.headersSent) res.status(500).end();
-  });
-
-  req.on("close", () => {
-    if (!proc.killed) proc.kill("SIGKILL");
-  });
+  return res.redirect(`https://cnvmp3.com{encodeURIComponent(watchUrl)}`);
 });
 
 const PORT = process.env.PORT || 3000;
