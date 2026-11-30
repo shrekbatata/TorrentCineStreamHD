@@ -1,4 +1,4 @@
-import express from "express";
+mport express from "express";
 import WebTorrent from "webtorrent";
 import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
@@ -7,6 +7,16 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.get('/sitemap.xml', (req, res) => {
+  res.header('Content-Type', 'application/xml');
+  res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://sitemaps.org">
+  <url>
+    <loc>https://meu-stream-4k.onrender.com/</loc>
+  </url>
+</urlset>`);
+});
+
 
 const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: true });
 const torrents = new Map();
