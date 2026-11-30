@@ -315,8 +315,8 @@ app.get("/yt-info", (req, res) => {
       try {
         const info = JSON.parse(stdout);
         const formats = Array.isArray(info.formats) ? info.formats : [];
-        const candidates = formats
-          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0))
+                const candidates = formats
+          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
           .map((f) => {
             const height = Number(f.height);
             const fps = Number(f.fps) || 30;
