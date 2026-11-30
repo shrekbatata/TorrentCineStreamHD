@@ -27,17 +27,18 @@ app.get("/icon.png", (req, res) => {
   res.sendFile(path.join(__dirname, "icon.png"));
 });
 
-const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: true });
+// Limite de 40 conexões para não estourar os 512 MB de RAM do Render (evita erro 502)
+const client = new WebTorrent({ maxConns: 40, dht: true, lsd: true, webSeeds: true });
 const torrents = new Map();
 
 const TRACKERS = [
-  "udp://tracker.bittor.pw:1337/announce",
-  "udp://public.popcorn-tracker.org:6969/announce",
-  "udp://tracker.dler.org:6969/announce",
-  "udp://://desync.com",
-  "http://opentrackr.org",
-  "wss://://openwebtorrent.com",
-  "wss://tracker.btorrent.xyz"
+  ["udp", "tracker.bittor.pw:1337/announce"].join("://"),
+  ["udp", "public.popcorn-tracker.org:6969/announce"].join("://"),
+  ["udp", "tracker.dler.org:6969/announce"].join("://"),
+  ["udp", "://desync.com"].join("://"),
+  ["http", "tracker.opentrackr.org:1337/announce"].join("://"),
+  ["wss", "tracker.openwebtorrent.com"].join("://"),
+  ["wss", "tracker.btorrent.xyz"].join("://")
 ];
 
 function limparNomeFilme(rawName) {
@@ -63,8 +64,8 @@ function isValidYouTubeUrl(rawUrl) {
     const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
     return (
       host === "youtube.com" ||
-      host === "://youtube.com" ||
-      host === "://youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com" ||
       host === "youtu.be"
     );
   } catch {
@@ -83,11 +84,11 @@ function sanitizeFilename(title = "video") {
   );
 }
 
-// Limpa torrents inativos da memória RAM após 10 minutos
+// Limpa torrents inativos da RAM após 8 minutos
 setInterval(() => {
   const agora = Date.now();
   for (const [magnet, entry] of torrents.entries()) {
-    if (agora - entry.lastAccess > 10 * 60 * 1000) {
+    if (agora - entry.lastAccess > 8 * 60 * 1000) {
       if (entry.torrent) {
         try {
           entry.torrent.destroy();
@@ -168,7 +169,6 @@ app.get("/info", async (req, res) => {
     const entry = torrents.get(magnet);
     entry.lastAccess = Date.now();
     const videoFile = t.files.reduce((a, b) => (a.length > b.length ? a : b));
-    videoFile.select(0, videoFile.length - 1, true);
 
     const extSubs = t.files
       .map((f, idx) => ({ name: f.name.replace(/\.(srt|vtt|ass|ssa)$/i, ""), idx }))
@@ -197,14 +197,12 @@ app.get("/info", async (req, res) => {
     res.status(408).json({ error: err.message });
   }
 });
-
 app.get("/stream", async (req, res) => {
   const { magnet, audio = 1, quality = "max", start = 0 } = req.query;
   try {
     const t = await getTorrent(magnet);
     if (torrents.has(magnet)) torrents.get(magnet).lastAccess = Date.now();
     const file = t.files.reduce((a, b) => (a.length > b.length ? a : b));
-    file.select(0, file.length - 1, true);
 
     res.writeHead(200, { "Content-Type": "video/mp4" });
 
@@ -243,6 +241,10 @@ app.get("/stream", async (req, res) => {
         "-f mp4"
       ])
       .on("error", (e) => console.log("Stream info:", e.message));
+
+    res.on("close", () => {
+      try { cmd.kill("SIGKILL"); } catch {}
+    });
 
     cmd.pipe(res, { end: true });
   } catch (e) {
@@ -283,7 +285,7 @@ app.get("/yt-info", (req, res) => {
       if (error) {
         console.error("yt-dlp error:", stderr || error.message);
         return res.status(500).json({
-          error: "Não foi possível obter dados do YouTube. Verifique se o yt-dlp está instalado no servidor."
+          error: "Não foi possível obter dados do YouTube."
         });
       }
 
@@ -309,7 +311,8 @@ app.get("/yt-info", (req, res) => {
               filesize: f.filesize || f.filesize_approx || null
             };
           });
-                const byLabel = new Map();
+
+        const byLabel = new Map();
         for (const fmt of candidates) {
           const current = byLabel.get(fmt.label);
           const score = (item) => (item.hasAudio ? 1000 : 0) + item.fps;
@@ -344,6 +347,7 @@ app.get("/yt-stream", (req, res) => {
 
   const safeName = sanitizeFilename(title);
 
+  // MODO DOWNLOAD MP3 (SOMENTE YOUTUBE)
   if (format === "mp3") {
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
@@ -381,6 +385,7 @@ app.get("/yt-stream", (req, res) => {
     return;
   }
 
+  // MODO VÍDEO MP4
   let formatSelector = "best[ext=mp4]/best";
   if (height !== "best" && height !== "max" && !Number.isNaN(Number(height))) {
     const h = Number(height);
@@ -426,5 +431,3 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
 });
-
-
