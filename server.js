@@ -2,6 +2,7 @@ import express from "express";
 import WebTorrent from "webtorrent";
 import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
+import { execFile, spawn } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -55,7 +56,34 @@ function detectarResolucaoMaxima(rawName) {
   return "Original";
 }
 
-// Limpa torrents inativos da memória RAM após 10 minutos para economizar RAM no plano gratuito
+function isValidYouTubeUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!["http:", "https:"].includes(parsed.protocol)) return false;
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    return (
+      host === "youtube.com" ||
+      host === "://youtube.com" ||
+      host === "://youtube.com" ||
+      host === "youtu.be"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeFilename(title = "video") {
+  return (
+    String(title)
+      .normalize("NFKD")
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/\s+/g, "_")
+      .slice(0, 80) || "video"
+  );
+}
+
+// Limpa torrents inativos da memória RAM após 10 minutos
 setInterval(() => {
   const agora = Date.now();
   for (const [magnet, entry] of torrents.entries()) {
@@ -73,6 +101,8 @@ setInterval(() => {
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+
+// --- ROTAS DO TORRENT ---
 
 app.get("/status", (req, res) => {
   const magnet = req.query.magnet;
@@ -237,7 +267,46 @@ app.get("/sub", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
-});
+// --- ROTAS DO YOUTUBE ---
+
+app.get("/yt-info", (req, res) => {
+  const videoUrl = req.query.url;
+  if (!videoUrl || !isValidYouTubeUrl(videoUrl)) {
+    return res.status(400).json({ error: "Link do YouTube inválido." });
+  }
+
+  execFile(
+    "yt-dlp",
+    ["-J", "--no-playlist", "--no-warnings", videoUrl],
+    { maxBuffer: 15 * 1024 * 1024 },
+    (error, stdout, stderr) => {
+      if (error) {
+        console.error("yt-dlp error:", stderr || error.message);
+        return res.status(500).json({
+          error: "Não foi possível obter dados do YouTube. Verifique se o yt-dlp está instalado no servidor."
+        });
+      }
+
+      try {
+        const info = JSON.parse(stdout);
+        const formats = Array.isArray(info.formats) ? info.formats : [];
+
+        const candidates = formats
+          .filter((f) => f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
+          .map((f) => {
+            const height = Number(f.height);
+            const fps = Number(f.fps) || 30;
+            const hasAudio = Boolean(f.acodec && f.acodec !== "none");
+            const label = `${height}p${fps > 30 ? fps : ""}`;
+
+            return {
+              formatId: String(f.format_id),
+              label,
+              height,
+              fps,
+              ext: f.ext || "mp4",
+              hasAudio,
+              filesize: f.filesize || f.filesize_approx || null
+            };
+          });
+
