@@ -271,6 +271,14 @@ app.get("/sub", async (req, res) => {
 
 // --- ROTAS DO YOUTUBE ---
 
+const YTDLP_COMMON_ARGS = [
+  "--no-playlist",
+  "--no-warnings",
+  "--force-ipv4",
+  "--extractor-args",
+  "youtube:player_client=android,ios"
+];
+
 app.get("/yt-info", (req, res) => {
   const videoUrl = req.query.url;
   if (!videoUrl || !isValidYouTubeUrl(videoUrl)) {
@@ -279,13 +287,14 @@ app.get("/yt-info", (req, res) => {
 
   execFile(
     "yt-dlp",
-    ["-J", "--no-playlist", "--no-warnings", videoUrl],
+    ["-J", ...YTDLP_COMMON_ARGS, videoUrl],
     { maxBuffer: 15 * 1024 * 1024 },
     (error, stdout, stderr) => {
       if (error) {
+        const msg = (stderr || error.message || "").split("\n").find(l => l.includes("ERROR:")) || stderr || error.message;
         console.error("yt-dlp error:", stderr || error.message);
         return res.status(500).json({
-          error: "Não foi possível obter dados do YouTube."
+          error: msg.slice(0, 180)
         });
       }
 
@@ -360,8 +369,7 @@ app.get("/yt-stream", (req, res) => {
       "mp3",
       "--audio-quality",
       "0",
-      "--no-playlist",
-      "--no-warnings",
+      ...YTDLP_COMMON_ARGS,
       "-o",
       "-",
       videoUrl
@@ -402,8 +410,7 @@ app.get("/yt-stream", (req, res) => {
     formatSelector,
     "--merge-output-format",
     "mp4",
-    "--no-playlist",
-    "--no-warnings",
+    ...YTDLP_COMMON_ARGS,
     "-o",
     "-",
     videoUrl
