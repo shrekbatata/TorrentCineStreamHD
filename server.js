@@ -12,10 +12,11 @@ app.get('/sitemap.xml', (req, res) => {
   res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://meu-stream-4k.onrender.com/</loc>
+    <loc>https://torrentcinestreamhd.onrender.com</loc>
   </url>
 </urlset>`);
-});
+app.get('/manifest.json', (req, res) => {
+  res.sendFile(path.join(__dirname, 'manifest.json'));
 
 
 const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: true });
