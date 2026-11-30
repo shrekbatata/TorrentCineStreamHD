@@ -193,7 +193,7 @@ app.get("/stream", async (req, res) => {
     } else if (quality === "360") {
       videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v main", "-level 3.0", "-crf 27", "-pix_fmt yuv420p", "-vf scale=-2:360"];
     }
-
+    
     const cmd = ffmpeg(file.createReadStream());
     if (Number(start) > 0) {
       cmd.seekInput(Number(start));
