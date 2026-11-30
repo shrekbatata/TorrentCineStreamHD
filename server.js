@@ -19,6 +19,10 @@ app.get('/manifest.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'manifest.json'));
 
 
+  app.get('/icon.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon.png'));
+});
+
 const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: true });
 const torrents = new Map();
 
