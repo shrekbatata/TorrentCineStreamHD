@@ -4,6 +4,7 @@ import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
 import { execFile, spawn } from "child_process";
 import path from "path";
+mport fs from "fs";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -271,13 +272,17 @@ app.get("/sub", async (req, res) => {
 
 // --- ROTAS DO YOUTUBE ---
 
+const COOKIES_PATH = "/etc/secrets/yt_cookies.txt";
+
 const YTDLP_COMMON_ARGS = [
   "--no-playlist",
   "--no-warnings",
   "--force-ipv4",
-  "--extractor-args",
-  "youtube:player_client=android,ios"
+  ...(fs.existsSync(COOKIES_PATH)
+    ? ["--cookies", COOKIES_PATH]
+    : ["--extractor-args", "youtube:player_client=android,ios"])
 ];
+
 
 app.get("/yt-info", (req, res) => {
   const videoUrl = req.query.url;
