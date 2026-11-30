@@ -1,12 +1,9 @@
-﻿import express from "express";
+import express from "express";
 import WebTorrent from "webtorrent";
 import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
-import ffmpegPath from "@ffmpeg-installer/ffmpeg";
 import path from "path";
 import { fileURLToPath } from "url";
-
-ffmpeg.setFfmpegPath(ffmpegPath.path);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -44,6 +41,17 @@ function detectarResolucaoMaxima(rawName) {
   return "Original";
 }
 
+// Limpa torrents inativos da memória RAM após 10 minutos para economizar RAM no plano gratuito
+setInterval(() => {
+  const agora = Date.now();
+  for (const [magnet, entry] of torrents.entries()) {
+    if (agora - entry.lastAccess > 10 * 60 * 1000) {
+      if (entry.torrent) entry.torrent.destroy();
+      torrents.delete(magnet);
+    }
+  }
+}, 3 * 60 * 1000);
+
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
@@ -52,6 +60,7 @@ app.get("/status", (req, res) => {
   const magnet = req.query.magnet;
   const entry = torrents.get(magnet);
   if (!entry || !entry.torrent) return res.json({ status: "iniciando", peers: 0, speed: "0.00" });
+  entry.lastAccess = Date.now();
   const t = entry.torrent;
   res.json({
     status: t.ready ? "pronto" : "buscando_metadados",
@@ -66,12 +75,14 @@ app.get("/status", (req, res) => {
 
 function getTorrent(magnet) {
   if (torrents.has(magnet) && torrents.get(magnet).promise) {
+    torrents.get(magnet).lastAccess = Date.now();
     return torrents.get(magnet).promise;
   }
 
   const entry = {
     torrent: null,
     promise: null,
+    lastAccess: Date.now(),
     audios: [
       { index: 1, lang: "Áudio 1 (Dublado / Padrão)" },
       { index: 2, lang: "Áudio 2 (Original / Secundário)" }
@@ -107,6 +118,7 @@ app.get("/info", async (req, res) => {
   try {
     const t = await getTorrent(magnet);
     const entry = torrents.get(magnet);
+    entry.lastAccess = Date.now();
     const videoFile = t.files.reduce((a, b) => (a.length > b.length ? a : b));
     videoFile.select(0, videoFile.length - 1, true);
 
@@ -142,6 +154,7 @@ app.get("/stream", async (req, res) => {
   const { magnet, audio = 1, quality = "max", start = 0 } = req.query;
   try {
     const t = await getTorrent(magnet);
+    if (torrents.has(magnet)) torrents.get(magnet).lastAccess = Date.now();
     const file = t.files.reduce((a, b) => (a.length > b.length ? a : b));
     file.select(0, file.length - 1, true);
 
@@ -151,7 +164,6 @@ app.get("/stream", async (req, res) => {
     let videoOptions = [];
 
     if (quality === "max") {
-      // Qualidade máxima proposta pelo arquivo (se for x265/DV converte mantendo resolução; se x264 copia direto)
       videoOptions = isHevcOrDV
         ? ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.2", "-crf 20", "-pix_fmt yuv420p"]
         : ["-c:v copy"];
@@ -203,5 +215,5 @@ app.get("/sub", async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log("Rodando na porta " + PORT));
+const PORT = process.env.PORT || 7860;
+app.listen(PORT, "0.0.0.0", () => console.log("Servidor Online rodando na porta " + PORT));
