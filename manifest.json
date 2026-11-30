@@ -1,0 +1,14 @@
+{
+  "name": "Torrent Cine Stream HD",
+  "short_name": "CineStream",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#e50914",
+  "protocol_handlers": [
+    {
+      "protocol": "magnet",
+      "url": "/?magnet=%s"
+    }
+  ]
+}
