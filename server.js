@@ -401,3 +401,7 @@ app.get("/yt-download", (req, res) => {
     if (!proc.killed) proc.kill("SIGKILL");
   });
 });
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Servidor rodando na porta ${PORT}`);
+});
