@@ -337,8 +337,8 @@ app.get("/yt-download", (req, res) => {
     ...(fs.existsSync(tmpCookies) ? ["--cookies", tmpCookies] : [])
   ];
 
-  const h = Number(quality) || 720;
-  const formatSelector = `best[height<=${h}][ext=mp4]/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}]/best`;
+    const h = Number(quality) || 720;
+  const formatSelector = `best[height<=${h}][ext=mp4]/best[ext=mp4]/best[height<=${h}]/best`;
 
   const args = isAudio
     ? [
@@ -357,8 +357,6 @@ app.get("/yt-download", (req, res) => {
     : [
         "-f",
         formatSelector,
-        "--merge-output-format",
-        "mp4",
         ...commonArgs,
         "-o",
         "-",
