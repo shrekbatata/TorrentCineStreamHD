@@ -392,19 +392,6 @@ app.get("/yt-download", async (req, res) => {
   return res.status(502).send("Não foi possível iniciar o download direto agora. Tente novamente em instantes.");
 });
 
-            res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
-            const { Readable } = await import("stream");
-            Readable.fromWeb(streamResp.body).pipe(res);
-            return;
-          }
-        }
-      }
-    } catch {}
-  }
-
-  return res.status(502).send("Servidores de download temporariamente ocupados. Tente novamente em alguns segundos.");
-});
-
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
