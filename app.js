@@ -182,13 +182,7 @@ async function carregarMidia() {
         mp3Btn.target = "_blank";
         mp3Btn.rel = "noopener noreferrer";
         mp3Btn.style.display = "inline-block";
-      }
-    } catch (e) {
-      titleEl.textContent = "Erro de conexão";
-      statsEl.textContent = e.message;
-    }
-    return;
-
+        }
     } catch (e) {
       titleEl.textContent = "Erro de conexão";
       statsEl.textContent = e.message;
@@ -197,11 +191,6 @@ async function carregarMidia() {
   }
 
   // MODO TORRENT
-  if (ytIframe) {
-    ytIframe.src = "";
-    ytIframe.style.display = "none";
-  }
-  video.style.display = "block";
 
   titleEl.textContent = "Conectando aos peers...";
   statsEl.textContent = "Buscando metadados do torrent...";
