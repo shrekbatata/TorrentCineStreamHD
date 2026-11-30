@@ -15,13 +15,16 @@ app.get('/sitemap.xml', (req, res) => {
     <loc>https://torrentcinestreamhd.onrender.com</loc>
   </url>
 </urlset>`);
+});
+
 app.get('/manifest.json', (req, res) => {
   res.sendFile(path.join(__dirname, 'manifest.json'));
+});
 
-
-  app.get('/icon.png', (req, res) => {
+app.get('/icon.png', (req, res) => {
   res.sendFile(path.join(__dirname, 'icon.png'));
 });
+
 
 const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: true });
 const torrents = new Map();
@@ -78,7 +81,7 @@ app.get("/status", (req, res) => {
   entry.lastAccess = Date.now();
   const t = entry.torrent;
   res.json({
-    status: t.ready ? "pronto" : "buscando_metadados",
+    status: t.ready ? "pronto" : "buscando_dados_do_link",
     peers: t.numPeers || 0,
     speed: ((t.downloadSpeed || 0) / 1024 / 1024).toFixed(2),
     tracksReady: true,
