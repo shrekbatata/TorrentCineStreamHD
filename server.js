@@ -322,20 +322,21 @@ app.get("/yt-download", async (req, res) => {
   const safeName = sanitizeFilename(title);
   const isAudio = format === "mp3";
 
-  const pipedInstances = [
-    "https://pipedapi.kavin" + ".rocks",
-    "https://pipedapi.adminforge" + ".de",
-    "https://piped.projectsegfau" + ".lt",
-    "https://in.projectsegfau" + ".lt",
-    "https://us.projectsegfau" + ".lt"
+  // 1. Consulta instâncias públicas ativas do Invidious API
+  const invidiousInstances = [
+    "https://inv.nadeko" + ".net",
+    "https://invidious.nerdvpn" + ".de",
+    "https://invidious.privacyredirect" + ".com",
+    "https://yewtu" + ".be",
+    "https://invidious.f5" + ".si"
   ];
 
-  for (const base of pipedInstances) {
+  for (const base of invidiousInstances) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
-      const r = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
-        headers: { "Accept": "application/json" },
+      const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
+        headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
         signal: controller.signal
       });
       clearTimeout(timer);
@@ -344,13 +345,18 @@ app.get("/yt-download", async (req, res) => {
       const data = await r.json();
 
       if (isAudio) {
-        const audios = Array.isArray(data.audioStreams) ? data.audioStreams : [];
-        const bestAudio = audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
-        if (bestAudio && bestAudio.url) {
+        const adaptive = Array.isArray(data.adaptiveFormats) ? data.adaptiveFormats : [];
+        const audios = adaptive
+          .filter((f) => f.url && /audio/i.test(f.type || ""))
+          .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+
+        const chosenAudio = audios[0];
+        if (chosenAudio && chosenAudio.url) {
+          const audioUrl = chosenAudio.url.startsWith("http") ? chosenAudio.url : `${base}${chosenAudio.url}`;
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
           const proc = spawn("ffmpeg", [
-            "-i", bestAudio.url,
+            "-i", audioUrl,
             "-vn",
             "-acodec", "libmp3lame",
             "-q:a", "2",
@@ -362,17 +368,30 @@ app.get("/yt-download", async (req, res) => {
           return;
         }
       } else {
-        // Procura MP4 progressivo (já com vídeo + áudio juntos)
-        const videos = Array.isArray(data.videoStreams) ? data.videoStreams : [];
-        const progressive = videos
-          .filter((v) => !v.videoOnly && v.url && /mp4/i.test(v.format || v.mimeType || ""))
-          .sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0));
+        const formats = Array.isArray(data.formatStreams) ? data.formatStreams : [];
+        const mp4s = formats
+          .filter((f) => f.url && /mp4/i.test(f.container || f.type || ""))
+          .sort((a, b) => (parseInt(b.resolution || b.qualityLabel) || 0) - (parseInt(a.resolution || a.qualityLabel) || 0));
 
-        const chosen = progressive[0] || videos.find((v) => !v.videoOnly && v.url);
-        if (chosen && chosen.url) {
-          const streamResp = await fetch(chosen.url);
+        const chosenVideo = mp4s[0] || formats[0];
+        if (chosenVideo && chosenVideo.url) {
+          const streamUrl = chosenVideo.url.startsWith("http") ? chosenVideo.url : `${base}${chosenVideo.url}`;
+          const streamResp = await fetch(streamUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
           if (streamResp.ok && streamResp.body) {
             res.setHeader("Content-Type", "video/mp4");
+            res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
+            const { Readable } = await import("stream");
+            Readable.fromWeb(streamResp.body).pipe(res);
+            return;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return res.status(502).send("Não foi possível iniciar o download direto agora. Tente novamente em instantes.");
+});
+
             res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
             const { Readable } = await import("stream");
             Readable.fromWeb(streamResp.body).pipe(res);
