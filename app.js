@@ -151,7 +151,6 @@ async function carregarMidia() {
     video.pause();
     video.removeAttribute("src");
     video.style.display = "none";
-
     try {
       const resp = await fetch(`/yt-info?url=${encodeURIComponent(link)}`);
       const data = await resp.json();
@@ -167,10 +166,9 @@ async function carregarMidia() {
       salvarNoHistorico(ytTituloAtual, link);
 
       if (ytIframe) {
-  const embedHost = "www.youtube-nocookie" + ".com";
-  ytIframe.src = `https://${embedHost}/embed/${encodeURIComponent(data.videoId)}?autoplay=1&rel=0`;
-}
-
+        const embedHost = "www.youtube-nocookie" + ".com";
+        ytIframe.src = `https://${embedHost}/embed/${encodeURIComponent(data.videoId)}?autoplay=1&rel=0`;
+        ytIframe.style.display = "block";
       }
 
       if (dlBtn) {
@@ -185,6 +183,12 @@ async function carregarMidia() {
         mp3Btn.rel = "noopener noreferrer";
         mp3Btn.style.display = "inline-block";
       }
+    } catch (e) {
+      titleEl.textContent = "Erro de conexão";
+      statsEl.textContent = e.message;
+    }
+    return;
+
     } catch (e) {
       titleEl.textContent = "Erro de conexão";
       statsEl.textContent = e.message;
