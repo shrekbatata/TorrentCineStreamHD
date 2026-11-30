@@ -315,54 +315,75 @@ const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}
 });
 
 app.get("/yt-download", async (req, res) => {
-  const { url: videoUrl, format = "mp4", quality = "720" } = req.query;
+  const { url: videoUrl, format = "mp4", title = "video" } = req.query;
   const videoId = extrairVideoIdYouTube(videoUrl);
   if (!videoId) return res.status(400).send("Link do YouTube inválido.");
 
-  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
-
-
+  const safeName = sanitizeFilename(title);
   const isAudio = format === "mp3";
 
-   const cobaltInstances = [
-    "https://api.cobalt" + ".tools",
-    "https://cobalt-api.kwiatekmiki" + ".com",
-    "https://api.timelessnesses" + ".me"
+  const pipedInstances = [
+    "https://pipedapi.kavin" + ".rocks",
+    "https://pipedapi.adminforge" + ".de",
+    "https://piped.projectsegfau" + ".lt",
+    "https://in.projectsegfau" + ".lt",
+    "https://us.projectsegfau" + ".lt"
   ];
 
-  for (const base of cobaltInstances) {
+  for (const base of pipedInstances) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      const r = await fetch(`${base}/`, {
-        method: "POST",
-        headers: {
-          "Accept": "application/json",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          url: watchUrl,
-          videoQuality: quality === "best" ? "1080" : String(quality),
-          audioFormat: "mp3",
-          downloadMode: isAudio ? "audio" : "auto"
-        }),
+      const timer = setTimeout(() => controller.abort(), 7000);
+      const r = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
+        headers: { "Accept": "application/json" },
         signal: controller.signal
       });
       clearTimeout(timer);
 
-      if (r.ok) {
-        const json = await r.json();
-        if (json && json.url) {
-          return res.redirect(json.url);
+      if (!r.ok) continue;
+      const data = await r.json();
+
+      if (isAudio) {
+        const audios = Array.isArray(data.audioStreams) ? data.audioStreams : [];
+        const bestAudio = audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+        if (bestAudio && bestAudio.url) {
+          res.setHeader("Content-Type", "audio/mpeg");
+          res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
+          const proc = spawn("ffmpeg", [
+            "-i", bestAudio.url,
+            "-vn",
+            "-acodec", "libmp3lame",
+            "-q:a", "2",
+            "-f", "mp3",
+            "pipe:1"
+          ]);
+          proc.stdout.pipe(res);
+          req.on("close", () => { try { proc.kill("SIGKILL"); } catch {} });
+          return;
+        }
+      } else {
+        // Procura MP4 progressivo (já com vídeo + áudio juntos)
+        const videos = Array.isArray(data.videoStreams) ? data.videoStreams : [];
+        const progressive = videos
+          .filter((v) => !v.videoOnly && v.url && /mp4/i.test(v.format || v.mimeType || ""))
+          .sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0));
+
+        const chosen = progressive[0] || videos.find((v) => !v.videoOnly && v.url);
+        if (chosen && chosen.url) {
+          const streamResp = await fetch(chosen.url);
+          if (streamResp.ok && streamResp.body) {
+            res.setHeader("Content-Type", "video/mp4");
+            res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
+            const { Readable } = await import("stream");
+            Readable.fromWeb(streamResp.body).pipe(res);
+            return;
+          }
         }
       }
     } catch {}
   }
 
-  const fallbackHost = "cnvmp3" + ".com";
-  return res.redirect(`https://${fallbackHost}/v25?url=${encodeURIComponent(watchUrl)}`);
-
-  return res.redirect(`https://cnvmp3.com{encodeURIComponent(watchUrl)}`);
+  return res.status(502).send("Servidores de download temporariamente ocupados. Tente novamente em alguns segundos.");
 });
 
 const PORT = process.env.PORT || 3000;
