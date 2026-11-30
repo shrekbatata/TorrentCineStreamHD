@@ -288,9 +288,8 @@ const YTDLP_COMMON_ARGS = [
   "--force-ipv4",
   "--js-runtimes",
   "node",
-  ...(fs.existsSync(COOKIES_PATH)
-    ? ["--cookies", COOKIES_PATH]
-    : ["--extractor-args", "youtube:player_client=android,ios"])
+  "--extractor-args",
+  "youtube:player_client=tv,web_embedded,android_vr"
 ];
 
 app.get("/yt-info", (req, res) => {
