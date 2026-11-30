@@ -286,12 +286,12 @@ const YTDLP_COMMON_ARGS = [
   "--no-playlist",
   "--no-warnings",
   "--force-ipv4",
+  "--js-runtimes",
+  "node",
   ...(fs.existsSync(COOKIES_PATH)
     ? ["--cookies", COOKIES_PATH]
     : ["--extractor-args", "youtube:player_client=android,ios"])
 ];
-
-
 
 app.get("/yt-info", (req, res) => {
   const videoUrl = req.query.url;
@@ -300,11 +300,11 @@ app.get("/yt-info", (req, res) => {
   }
 
   execFile(
-  "yt-dlp",
-  ["-J", "--ignore-no-formats-error", ...YTDLP_COMMON_ARGS, videoUrl],
+    "yt-dlp",
+    ["-J", ...YTDLP_COMMON_ARGS, videoUrl],
     { maxBuffer: 15 * 1024 * 1024 },
     (error, stdout, stderr) => {
-      if (error) {
+      if (error && !stdout) {
         const msg = (stderr || error.message || "").split("\n").find(l => l.includes("ERROR:")) || stderr || error.message;
         console.error("yt-dlp error:", stderr || error.message);
         return res.status(500).json({
@@ -313,9 +313,14 @@ app.get("/yt-info", (req, res) => {
       }
 
       try {
-        const info = JSON.parse(stdout);
+        const jsonStart = stdout.indexOf("{");
+        if (jsonStart === -1) {
+          throw new Error((stderr || "Resposta vazia do yt-dlp").slice(0, 160));
+        }
+        const info = JSON.parse(stdout.slice(jsonStart));
         const formats = Array.isArray(info.formats) ? info.formats : [];
-                const candidates = formats
+
+        const candidates = formats
           .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
           .map((f) => {
             const height = Number(f.height);
@@ -334,6 +339,7 @@ app.get("/yt-info", (req, res) => {
             };
           });
 
+        const byLabel = new Map();
         for (const fmt of candidates) {
           const current = byLabel.get(fmt.label);
           const score = (item) => (item.hasAudio ? 1000 : 0) + item.fps;
@@ -354,7 +360,8 @@ app.get("/yt-info", (req, res) => {
           qualities
         });
       } catch (err) {
-        return res.status(500).json({ error: "Erro ao processar qualidades do vídeo." });
+        console.error("Erro parse yt-dlp:", err.message, stderr);
+        return res.status(500).json({ error: err.message.slice(0, 180) });
       }
     }
   );
