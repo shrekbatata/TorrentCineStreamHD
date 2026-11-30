@@ -314,85 +314,90 @@ const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}
   }
 });
 
-app.get("/yt-download", async (req, res) => {
-  const { url: videoUrl, format = "mp4", title = "video" } = req.query;
+app.get("/yt-download", (req, res) => {
+  const { url: videoUrl, format = "mp4", quality = "720", title = "video" } = req.query;
   const videoId = extrairVideoIdYouTube(videoUrl);
   if (!videoId) return res.status(400).send("Link do YouTube inválido.");
 
+  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
   const safeName = sanitizeFilename(title);
-  const isAudio = format === "mp3";
 
-  // 1. Consulta instâncias públicas ativas do Invidious API
-  const invidiousInstances = [
-    "https://inv.nadeko" + ".net",
-    "https://invidious.nerdvpn" + ".de",
-    "https://invidious.privacyredirect" + ".com",
-    "https://yewtu" + ".be",
-    "https://invidious.f5" + ".si"
+  const commonArgs = [
+    "--no-playlist",
+    "--no-warnings",
+    "--force-ipv4",
+    "--js-runtimes",
+    "node"
   ];
 
-  for (const base of invidiousInstances) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
-      const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
-        headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
-        signal: controller.signal
-      });
-      clearTimeout(timer);
+  // MODO DOWNLOAD MP3 DIRETO
+  if (format === "mp3") {
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
 
-      if (!r.ok) continue;
-      const data = await r.json();
+    const args = [
+      "-f",
+      "bestaudio/best",
+      "--extract-audio",
+      "--audio-format",
+      "mp3",
+      "--audio-quality",
+      "0",
+      ...commonArgs,
+      "-o",
+      "-",
+      watchUrl
+    ];
 
-      if (isAudio) {
-        const adaptive = Array.isArray(data.adaptiveFormats) ? data.adaptiveFormats : [];
-        const audios = adaptive
-          .filter((f) => f.url && /audio/i.test(f.type || ""))
-          .sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+    const proc = spawn("yt-dlp", args);
+    proc.stdout.pipe(res);
 
-        const chosenAudio = audios[0];
-        if (chosenAudio && chosenAudio.url) {
-          const audioUrl = chosenAudio.url.startsWith("http") ? chosenAudio.url : `${base}${chosenAudio.url}`;
-          res.setHeader("Content-Type", "audio/mpeg");
-          res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
-          const proc = spawn("ffmpeg", [
-            "-i", audioUrl,
-            "-vn",
-            "-acodec", "libmp3lame",
-            "-q:a", "2",
-            "-f", "mp3",
-            "pipe:1"
-          ]);
-          proc.stdout.pipe(res);
-          req.on("close", () => { try { proc.kill("SIGKILL"); } catch {} });
-          return;
-        }
-      } else {
-        const formats = Array.isArray(data.formatStreams) ? data.formatStreams : [];
-        const mp4s = formats
-          .filter((f) => f.url && /mp4/i.test(f.container || f.type || ""))
-          .sort((a, b) => (parseInt(b.resolution || b.qualityLabel) || 0) - (parseInt(a.resolution || a.qualityLabel) || 0));
+    proc.stderr.on("data", (data) => {
+      console.log("yt-dlp mp3:", data.toString());
+    });
 
-        const chosenVideo = mp4s[0] || formats[0];
-        if (chosenVideo && chosenVideo.url) {
-          const streamUrl = chosenVideo.url.startsWith("http") ? chosenVideo.url : `${base}${chosenVideo.url}`;
-          const streamResp = await fetch(streamUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
-          if (streamResp.ok && streamResp.body) {
-            res.setHeader("Content-Type", "video/mp4");
-            res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
-            const { Readable } = await import("stream");
-            Readable.fromWeb(streamResp.body).pipe(res);
-            return;
-          }
-        }
-      }
-    } catch {}
+    proc.on("error", (err) => {
+      console.error("Erro yt-dlp mp3:", err.message);
+      if (!res.headersSent) res.status(500).end();
+    });
+
+    req.on("close", () => {
+      if (!proc.killed) proc.kill("SIGKILL");
+    });
+    return;
   }
 
-  return res.status(502).send("Não foi possível iniciar o download direto agora. Tente novamente em instantes.");
-});
+  // MODO DOWNLOAD MP4 DIRETO
+  const h = Number(quality) || 720;
+  const formatSelector = `best[height<=${h}][ext=mp4]/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}]/best`;
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
+  res.setHeader("Content-Type", "video/mp4");
+  res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
+
+  const args = [
+    "-f",
+    formatSelector,
+    "--merge-output-format",
+    "mp4",
+    ...commonArgs,
+    "-o",
+    "-",
+    watchUrl
+  ];
+
+  const proc = spawn("yt-dlp", args);
+  proc.stdout.pipe(res);
+
+  proc.stderr.on("data", (data) => {
+    console.log("yt-dlp mp4:", data.toString());
+  });
+
+  proc.on("error", (err) => {
+    console.error("Erro yt-dlp mp4:", err.message);
+    if (!res.headersSent) res.status(500).end();
+  });
+
+  req.on("close", () => {
+    if (!proc.killed) proc.kill("SIGKILL");
+  });
 });
