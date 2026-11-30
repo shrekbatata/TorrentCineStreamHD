@@ -171,18 +171,6 @@ async function carregarMidia() {
         ytIframe.style.display = "block";
       }
 
-      if (dlBtn) {
-        dlBtn.href = `/yt-download?url=${encodeURIComponent(link)}&format=mp4&quality=720&title=${encodeURIComponent(ytTituloAtual)}`;
-        dlBtn.target = "_blank";
-        dlBtn.rel = "noopener noreferrer";
-        dlBtn.style.display = "inline-block";
-      }
-      if (mp3Btn) {
-        mp3Btn.href = `/yt-download?url=${encodeURIComponent(link)}&format=mp3&title=${encodeURIComponent(ytTituloAtual)}`;
-        mp3Btn.target = "_blank";
-        mp3Btn.rel = "noopener noreferrer";
-        mp3Btn.style.display = "inline-block";
-        }
     } catch (e) {
       titleEl.textContent = "Erro de conexão";
       statsEl.textContent = e.message;
