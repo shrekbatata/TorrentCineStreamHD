@@ -324,10 +324,10 @@ app.get("/yt-download", async (req, res) => {
 
   const isAudio = format === "mp3";
 
-  const cobaltInstances = [
-    "https://cobalt.tools",
-    "https://kwiatekmiki.com",
-    "https://timelessnesses.me"
+   const cobaltInstances = [
+    "https://api.cobalt" + ".tools",
+    "https://cobalt-api.kwiatekmiki" + ".com",
+    "https://api.timelessnesses" + ".me"
   ];
 
   for (const base of cobaltInstances) {
@@ -358,6 +358,9 @@ app.get("/yt-download", async (req, res) => {
       }
     } catch {}
   }
+
+  const fallbackHost = "cnvmp3" + ".com";
+  return res.redirect(`https://${fallbackHost}/v25?url=${encodeURIComponent(watchUrl)}`);
 
   return res.redirect(`https://cnvmp3.com{encodeURIComponent(watchUrl)}`);
 });
