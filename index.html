@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Torrent Cine Stream HD - Player Online</title>
   <meta name="description" content="Carregue e assista seus links de vídeo do utorrent em alta qualidade direto no navegador.">
   <meta name="google-site-verification" content="lG2Nta1gx94KNAX55Z3K5_UywYaL-BySsCoTSCO7FP8" />
@@ -44,6 +45,30 @@
     .hud-select { background: rgba(38,38,38,0.9); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 7px 10px; border-radius: 5px; font-size: 13px; cursor: pointer; }
     .fullscreen-btn { background: rgba(38,38,38,0.9); border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 5px; cursor: pointer; font-size: 13px; font-weight: bold; }
     .fullscreen-btn:hover, .hud-select:hover { background: rgba(65,65,65,0.95); }
+
+    /* OTIMIZAÇÃO PARA CELULAR (APP MOBILE) */
+    @media (max-width: 768px) {
+      body { padding: 12px; }
+      .top-bar { flex-direction: column; gap: 8px; }
+      .top-bar input { width: 100%; font-size: 16px; padding: 14px; }
+      .top-bar button { width: 100%; font-size: 16px; padding: 14px; }
+      
+      video { max-height: 45vh; }
+      .seek-info { flex-direction: column; gap: 4px; font-size: 12px; }
+      .seek-controls { flex-wrap: wrap; }
+      .play-pause-btn { padding: 8px 14px; font-size: 14px; }
+      
+      .footer-bar { flex-direction: column; align-items: stretch; gap: 12px; padding: 12px; }
+      .movie-info { max-width: 100%; }
+      .movie-title { font-size: 15px; white-space: normal; }
+      
+      .right-controls { flex-direction: column; align-items: stretch; width: 100%; }
+      #controles { flex-direction: column; width: 100%; }
+      .hud-select, .fullscreen-btn { width: 100%; padding: 12px; font-size: 14px; text-align: center; margin-left: 0 !important; }
+      
+      #ad-bottom { min-height: 60px; margin-top: 14px; }
+      #ad-bottom iframe { max-width: 100% !important; transform: scale(0.46); transform-origin: center; }
+    }
   </style>
 </head>
 <body>
@@ -93,7 +118,7 @@
               </optgroup>
             </select>
           </div>
-      <a href="https://directyp.org/4/ba8bd0b4d13231e7c99a32085fb236b8" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none; margin-left: 8px;">⚡ Player Alternativo (HD)</a>
+          <a href="https://directyp.org/4/ba8bd0b4d13231e7c99a32085fb236b8" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none;">⚡ Player Alternativo (HD)</a>
 
           <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
         </div>
@@ -103,23 +128,21 @@
 
   <!-- ÁREA DE ANÚNCIO INFERIOR -->
   <div id="ad-bottom" style="width: 100%; max-width: 1000px; min-height: 90px; margin-top: 20px; display: flex; justify-content: center; align-items: center; background: #141414; border-radius: 8px; overflow: hidden;">
-   <script>
-  atOptions = {
-    'key' : 'eb2f342e6a8e081951363e79aaaf7ba6',
-    'format' : 'iframe',
-    'height' : 90,
-    'width' : 728,
-    'params' : {}
-  };
-</script>
-<script data-cfasync="false" src="https://bancadeltempoidea.org/22/eb2f342e6a8e081951363e79aaaf7ba6"></script>
-
+    <script>
+      atOptions = {
+        'key' : 'eb2f342e6a8e081951363e79aaaf7ba6',
+        'format' : 'iframe',
+        'height' : 90,
+        'width' : 728,
+        'params' : {}
+      };
+    </script>
+    <script data-cfasync="false" src="https://bancadeltempoidea.org/22/eb2f342e6a8e081951363e79aaaf7ba6"></script>
   </div>
 
   <script src="/app.js"></script>
   <script data-cfasync="false" src="https://aarems.org/1/0c76e80f30a6fd99f5f3eb60342d7643"></script>
-<script data-cfasync="false" src="https://bancadeltempoidea.org/14/dee3c0cdec00d65dc3d09984be7a46b3"></script>
+  <script data-cfasync="false" src="https://bancadeltempoidea.org/14/dee3c0cdec00d65dc3d09984be7a46b3"></script>
 
 </body>
 </html>
-
