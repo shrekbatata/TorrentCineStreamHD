@@ -127,3 +127,39 @@
             <select id="subSel" class="hud-select" onchange="mudarLegenda()"><option value="">Sem Legenda</option></select>
             <select id="qualitySel" class="hud-select" onchange="trocarQualidadeMidia()">
               <option value="max" id="optMaxQuality">Qualidade Máxima (Original)</option>
+              <option value="auto" id="optAutoQuality">Automático (Ajusta pela Internet)</option>
+              <optgroup label="Escolher Resolução Manual">
+                <option value="1080">Full HD (1080p)</option>
+                <option value="720">HD (720p)</option>
+                <option value="480">SD (480p)</option>
+                <option value="360">Economia de Dados (360p)</option>
+              </optgroup>
+            </select>
+          </div>
+          <a id="ytDownloadBtn" href="#" class="yt-download-btn">⬇ Baixar MP4</a>
+          <a id="ytMp3Btn" href="#" class="yt-mp3-btn">🎵 Baixar MP3</a>
+          <a href="https://directyp.org" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none;">⚡ Player Alternativo (HD)</a>
+          <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ad-bottom" style="width: 100%; max-width: 1000px; min-height: 90px; margin-top: 20px; display: flex; justify-content: center; align-items: center; background: #141414; border-radius: 8px; overflow: hidden;">
+    <script>
+      atOptions = {
+        'key' : 'a845e55851fc0c2d6c2e763723923109',
+        'format' : 'iframe',
+        'height' : 90,
+        'width' : 728,
+        'params' : {}
+      };
+    </script>
+    <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
+  </div>
+
+  <script src="/app.js"></script>
+  <script data-cfasync="false" src="https://aarems.org"></script>
+  <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
+</body>
+</html>
