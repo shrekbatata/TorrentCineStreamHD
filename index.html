@@ -132,3 +132,226 @@
 
   <div class="player-wrapper" id="playerBox" onmousemove="mostrarHud()">
     <video id="player" onclick="togglePlay()" crossorigin="anonymous"></video>
+        <div class="hud-bottom">
+      <div class="seek-bar-box" id="seekBox">
+        <div class="seek-info">
+          <span id="tempoAtualLabel">Assistindo: 00:00:00 (0 min)</span>
+          <span id="duracaoTotalLabel">Duração Total: 00:00:00 (0 min)</span>
+        </div>
+        <div class="seek-controls">
+          <button type="button" class="play-pause-btn" id="playBtn" onclick="togglePlay()">⏸ Pausar</button>
+          <input type="range" id="seekSlider" min="0" max="7200" value="0" onchange="pularSlider(this.value)" oninput="atualizarPreviewTempo(this.value)">
+          <div class="vol-box">
+            <button type="button" class="vol-btn" id="volIcon" onclick="toggleMute()" title="Mudo / Som">🔊</button>
+            <input type="range" id="volSlider" min="0" max="1" step="0.05" value="1" oninput="mudarVolume(this.value)" style="max-width: 85px;">
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <div class="movie-info">
+          <div class="movie-title" id="movieTitle">Nenhum vídeo carregado</div>
+          <div class="movie-stats" id="movieStats">Cole um Magnet Link ou URL do YouTube acima</div>
+        </div>
+
+        <div class="right-controls">
+          <div id="controles" style="display:none; gap:8px; align-items:center;">
+            <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)" title="Trocar Áudio"></select>
+            <select id="subSel" class="hud-select" onchange="mudarLegenda()" title="Trocar Legenda"><option value="">Sem Legenda</option></select>
+            <select id="qualitySel" class="hud-select" onchange="trocarQualidadeMidia()" title="Qualidade e Resolução">
+              <option value="max" id="optMaxQuality">Qualidade Máxima (Original)</option>
+              <option value="auto" id="optAutoQuality">Automático (Ajusta pela Internet)</option>
+              <optgroup label="Escolher Resolução Manual">
+                <option value="1080">Full HD (1080p)</option>
+                <option value="720">HD (720p)</option>
+                <option value="480">SD (480p)</option>
+                <option value="360">Economia de Dados (360p)</option>
+              </optgroup>
+            </select>
+          </div>
+          <a id="ytDownloadBtn" href="#" class="yt-download-btn">⬇ Baixar MP4</a>
+          <a id="ytMp3Btn" href="#" class="yt-mp3-btn">🎵 Baixar MP3</a>
+          <a href="https://directyp.org" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none;">⚡ Player Alternativo (HD)</a>
+          <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ad-bottom" style="width: 100%; max-width: 1000px; min-height: 90px; margin-top: 20px; display: flex; justify-content: center; align-items: center; background: #141414; border-radius: 8px; overflow: hidden;">
+    <script>
+      atOptions = {
+        'key' : 'a845e55851fc0c2d6c2e763723923109',
+        'format' : 'iframe',
+        'height' : 90,
+        'width' : 728,
+        'params' : {}
+      };
+    </script>
+    <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
+  </div>
+
+  <script src="/app.js"></script>
+
+  <script>
+    const HISTORY_STORAGE_KEY = "tcshd_watch_history_v1";
+    let modoYouTube = false;
+    let ytUrlAtual = "";
+    let ytTituloAtual = "video";
+
+    function toggleHistorySidebar(forceState) {
+      const sidebar = document.getElementById("historySidebar");
+      const backdrop = document.getElementById("historyBackdrop");
+      const shouldOpen = typeof forceState === "boolean"
+        ? forceState
+        : !sidebar.classList.contains("open");
+      sidebar.classList.toggle("open", shouldOpen);
+      backdrop.classList.toggle("open", shouldOpen);
+    }
+
+    function limparTituloParaHistorico(rawName) {
+      if (!rawName) return "";
+      let nome = String(rawName).trim();
+      nome = nome.replace(/\.(mp4|mkv|avi|mov|wmv|flv|webm|m4v|ts|mpeg|mpg)$/i, "");
+      nome = nome.replace(/[._]+/g, " ");
+      nome = nome.replace(/\b(2160p|1080p|720p|480p|360p|4k|8k|hd|fullhd|uhd|web-dl|webdl|webrip|web|bluray|blu-ray|bdrip|brrip|hdrip|dvdrip|hdtv|cam|ts|tc|x264|x265|h264|h265|hevc|avc|10bit|8bit|hdr|hdr10|dv|dolby|vision|atmos|aac|ac3|eac3|ddp5\.1|dd5\.1|dts|truehd|mp3|flac|5\.1|7\.1|2\.0|dual|dublado|legendado|nacional|pt-br|ptbr|eng|subbed|remux|repack|proper|extended|unrated|directors cut)\b.*/i, "");
+      nome = nome.replace(/\[[^\]]*\]/g, "").replace(/\(\s*\)/g, "").trim();
+      return nome || rawName.replace(/\.[^/.]+$/, "").trim();
+    }
+
+    function extrairNomeDoMagnet(magnetLink) {
+      try {
+        const match = magnetLink.match(/[?&]dn=([^&]+)/i);
+        if (match && match[1]) {
+          return limparTituloParaHistorico(decodeURIComponent(match[1].replace(/\+/g, " ")));
+        }
+      } catch {}
+      return "";
+    }
+
+    function obterHistorico() {
+      try {
+        const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+        const lista = JSON.parse(raw || "[]");
+        return Array.isArray(lista) ? lista : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function salvarNoHistorico(nomeBruto, linkOriginal) {
+      const nomeLimpo = limparTituloParaHistorico(nomeBruto);
+      if (!nomeLimpo || !linkOriginal) return;
+      const lista = obterHistorico().filter(item => item.link !== linkOriginal);
+      lista.unshift({ name: nomeLimpo, link: linkOriginal, updatedAt: Date.now() });
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(lista.slice(0, 30)));
+      renderizarHistorico();
+    }
+
+    function removerItemHistorico(index, event) {
+      event.stopPropagation();
+      const lista = obterHistorico();
+      lista.splice(index, 1);
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(lista));
+      renderizarHistorico();
+    }
+
+    function limparTodoHistorico() {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+      renderizarHistorico();
+    }
+
+    function renderizarHistorico() {
+      const container = document.getElementById("historyList");
+      const lista = obterHistorico();
+      if (!lista.length) {
+        container.innerHTML = `<div class="history-empty">Nenhum vídeo assistido ainda.</div>`;
+        return;
+      }
+      container.innerHTML = "";
+      lista.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.className = "history-item";
+        row.title = item.name;
+        row.onclick = () => {
+          document.getElementById("magnet").value = item.link;
+          toggleHistorySidebar(false);
+          carregarMidia();
+        };
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "history-item-name";
+        titleSpan.textContent = item.name;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "history-del-btn";
+        delBtn.textContent = "✕";
+        delBtn.title = "Remover do histórico";
+        delBtn.onclick = (e) => removerItemHistorico(idx, e);
+
+        row.appendChild(titleSpan);
+        row.appendChild(delBtn);
+        container.appendChild(row);
+      });
+    }
+
+    const movieTitleEl = document.getElementById("movieTitle");
+    const titleObserver = new MutationObserver(() => {
+      const texto = movieTitleEl.textContent.trim();
+      const linkAtual = document.getElementById("magnet").value.trim();
+      const ignorar = [
+        "Nenhum vídeo carregado", "Nenhum filme carregado",
+        "Conectando aos peers...", "Carregando vídeo do YouTube...",
+        "Erro no YouTube", "Erro de conexão", "Falha ao carregar torrent"
+      ];
+      if (texto && linkAtual && !ignorar.includes(texto) && !texto.startsWith("Buscando")) {
+        salvarNoHistorico(texto, linkAtual);
+      }
+    });
+    titleObserver.observe(movieTitleEl, { childList: true, characterData: true, subtree: true });
+
+    function ehLinkYouTube(texto) {
+      return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/.+/i.test(texto.trim());
+    }
+
+    async function carregarMidia() {
+      const link = document.getElementById("magnet").value.trim();
+      if (!link) return;
+      const dlBtn = document.getElementById("ytDownloadBtn");
+      const mp3Btn = document.getElementById("ytMp3Btn");
+
+      if (ehLinkYouTube(link)) {
+        modoYouTube = true;
+        ytUrlAtual = link;
+        dlBtn.style.display = "none";
+        mp3Btn.style.display = "none";
+        document.getElementById("movieTitle").textContent = "Carregando vídeo do YouTube...";
+        document.getElementById("movieStats").textContent = "Obtendo qualidades disponíveis...";
+
+        try {
+          const resp = await fetch(`/yt-info?url=${encodeURIComponent(link)}`);
+          const data = await resp.json();
+          if (!resp.ok || data.error) {
+            document.getElementById("movieTitle").textContent = "Erro no YouTube";
+            document.getElementById("movieStats").textContent = data.error || "Falha ao carregar vídeo.";
+            return;
+          }
+
+          ytTituloAtual = data.title || "video";
+          document.getElementById("movieTitle").textContent = ytTituloAtual;
+          document.getElementById("movieStats").textContent = "YouTube HD • Pronto para assistir";
+          salvarNoHistorico(ytTituloAtual, link);
+
+          const qualitySel = document.getElementById("qualitySel");
+          qualitySel.innerHTML = `<option value="best">Qualidade Máxima (YouTube)</option>`;
+          if (Array.isArray(data.qualities)) {
+            data.qualities.forEach(q => {
+              const opt = document.createElement("option");
+              opt.value = String(q.height);
+              opt.textContent = q.label;
+              qualitySel.appendChild(opt);
+            });
+          }
+
+
