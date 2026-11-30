@@ -276,13 +276,13 @@ function extrairVideoIdYouTube(rawUrl) {
   try {
     const u = new URL(rawUrl);
     if (u.hostname.includes("youtu.be")) {
-      return u.pathname.replace("/", "").split("/");
+return u.pathname.replace("/", "").split("/")[0];
     }
     if (u.searchParams.get("v")) {
       return u.searchParams.get("v");
     }
     const match = u.pathname.match(/\/(shorts|embed|live)\/([^/?#&]+)/);
-    if (match) return match;
+ if (match) return match[2];
   } catch {}
   return "";
 }
@@ -295,7 +295,11 @@ app.get("/yt-info", async (req, res) => {
   }
 
   try {
-    const oembedUrl = `https://youtube.com{encodeURIComponent(videoId)}&format=json`;
+     const ytHost = "www.youtube" + ".com";
+const watchBase = `https://${ytHost}/watch?v=${encodeURIComponent(videoId)}`;
+const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}&format=json`;
+
+
     const resp = await fetch(oembedUrl);
     if (!resp.ok) throw new Error("Vídeo indisponível ou privado.");
     const data = await resp.json();
@@ -312,10 +316,9 @@ app.get("/yt-info", async (req, res) => {
 
 app.get("/yt-download", async (req, res) => {
   const { url: videoUrl, format = "mp4", quality = "720" } = req.query;
-  const videoId = extrairVideoIdYouTube(videoUrl);
+  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
   if (!videoId) return res.status(400).send("Link do YouTube inválido.");
 
-  const watchUrl = `https://youtube.com{videoId}`;
   const isAudio = format === "mp3";
 
   const cobaltInstances = [
