@@ -2,7 +2,6 @@ import express from "express";
 import WebTorrent from "webtorrent";
 import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
-import { execFile } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -12,9 +11,9 @@ const app = express();
 app.get("/sitemap.xml", (req, res) => {
   res.header("Content-Type", "application/xml");
   res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://sitemaps.org">
   <url>
-    <loc>https://torrentcinestreamhd.onrender.com</loc>
+    <loc>https://onrender.com</loc>
   </url>
 </urlset>`);
 });
@@ -31,60 +30,29 @@ const client = new WebTorrent({ maxConns: 150, dht: true, lsd: true, webSeeds: t
 const torrents = new Map();
 
 const TRACKERS = [
-  "udp://tracker.opentrackr.org:1337/announce",
-  "udp://open.stealth.si:80/announce",
-  "udp://tracker.torrent.eu.org:451/announce",
   "udp://tracker.bittor.pw:1337/announce",
   "udp://public.popcorn-tracker.org:6969/announce",
   "udp://tracker.dler.org:6969/announce",
-  "udp://tracker.desync.com:6969/announce",
-  "http://tracker.opentrackr.org:1337/announce",
-  "wss://tracker.openwebtorrent.com",
+  "udp://://desync.com",
+  "http://opentrackr.org",
+  "wss://://openwebtorrent.com",
   "wss://tracker.btorrent.xyz"
 ];
 
 function limparNomeFilme(rawName) {
-  let titulo = String(rawName || "");
-  titulo = titulo.replace(/\.(mkv|mp4|avi|mov|wmv)$/i, "");
-  titulo = titulo.replace(/[._]/g, " ");
-  titulo = titulo.replace(/\b(2160p|1080p|720p|480p|4k|web-?dl|webrip|bluray|bdrip|brrip|hdrip|x264|x265|hevc|h264|h265|dv|dolby|hdr|hdr10\+?|dual|dublado|legendado|5\.1|2\.0|aac|ac3|dts|remux).*$/i, "");
-  titulo = titulo.replace(/[\[\(\-\s]+$/, "").trim();
-  return titulo || String(rawName);
+  return rawName
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[._]/g, " ")
+    .replace(/\b(1080p|720p|480p|2160p|4k|x264|x265|hevc|bluray|web-dl|webrip|hdrip|dvdrip|aac|ac3|dts|dual|dublado|legendado)\b.*/i, "")
+    .trim() || rawName;
 }
 
 function detectarResolucaoMaxima(rawName) {
-  if (/2160p|4k/i.test(rawName)) return "4K (2160p)";
-  if (/1080p/i.test(rawName)) return "Full HD (1080p)";
-  if (/720p/i.test(rawName)) return "HD (720p)";
-  if (/480p/i.test(rawName)) return "SD (480p)";
+  if (/2160p|4k/i.test(rawName)) return "4K";
+  if (/1080p/i.test(rawName)) return "1080p";
+  if (/720p/i.test(rawName)) return "720p";
+  if (/480p/i.test(rawName)) return "480p";
   return "Original";
-}
-
-function isValidYouTubeUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (!["http:", "https:"].includes(parsed.protocol)) return false;
-    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-    return (
-      host === "youtube.com" ||
-      host === "m.youtube.com" ||
-      host === "music.youtube.com" ||
-      host === "youtu.be"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function sanitizeFilename(title = "video") {
-  return (
-    String(title)
-      .normalize("NFKD")
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "_")
-      .slice(0, 80) || "video"
-  );
 }
 
 // Limpa torrents inativos da memória RAM após 10 minutos para economizar RAM no plano gratuito
@@ -92,70 +60,184 @@ setInterval(() => {
   const agora = Date.now();
   for (const [magnet, entry] of torrents.entries()) {
     if (agora - entry.lastAccess > 10 * 60 * 1000) {
-      if (entry.torrent) entry.torrent.destroy();
+      if (entry.torrent) {
+        try {
+          entry.torrent.destroy();
+        } catch {}
+      }
       torrents.delete(magnet);
     }
   }
-}, 3 * 60 * 1000);
+}, 60 * 1000);
 
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
 
-// --- ROTAS DO YOUTUBE ---
+app.get("/status", (req, res) => {
+  const magnet = req.query.magnet;
+  const entry = torrents.get(magnet);
+  if (!entry || !entry.torrent) return res.json({ status: "iniciando", peers: 0, speed: "0.00" });
+  entry.lastAccess = Date.now();
+  const t = entry.torrent;
+  res.json({
+    status: t.ready ? "pronto" : "buscando_dados_do_link",
+    peers: t.numPeers || 0,
+    speed: ((t.downloadSpeed || 0) / 1024 / 1024).toFixed(2),
+    tracksReady: true,
+    audios: entry.audios,
+    subs: [],
+    extSubs: entry.extSubs
+  });
+});
 
-app.get("/yt/qualities", (req, res) => {
-  const videoUrl = String(req.query.url || "").trim();
-  if (!isValidYouTubeUrl(videoUrl)) {
-    return res.status(400).json({ error: "URL do YouTube inválida." });
+function getTorrent(magnet) {
+  if (torrents.has(magnet) && torrents.get(magnet).promise) {
+    torrents.get(magnet).lastAccess = Date.now();
+    return torrents.get(magnet).promise;
   }
 
-  execFile(
-    "yt-dlp",
-    ["-J", "--no-playlist", "--no-warnings", videoUrl],
-    { maxBuffer: 1024 * 1024 * 25 },
-    (err, stdout, stderr) => {
-      if (err) {
-        console.error("Erro yt-dlp:", stderr || err.message);
-        return res.status(500).json({ error: "Não foi possível obter as qualidades do vídeo." });
-      }
+  const entry = {
+    torrent: null,
+    promise: null,
+    lastAccess: Date.now(),
+    audios: [
+      { index: 1, lang: "Áudio 1 (Dublado / Padrão)" },
+      { index: 2, lang: "Áudio 2 (Original / Secundário)" }
+    ],
+    extSubs: []
+  };
 
-      try {
-        const info = JSON.parse(stdout);
-        const formats = Array.isArray(info.formats) ? info.formats : [];
+  entry.promise = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      torrents.delete(magnet);
+      reject(new Error("Tempo esgotado (35s): Nenhum seeder ativo encontrado."));
+    }, 35000);
 
-        const candidates = formats
-          .filter((f) => f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
-          .map((f) => {
-            const height = Number(f.height);
-            const fps = Number(f.fps) || 30;
-            const hasAudio = Boolean(f.acodec && f.acodec !== "none");
-            const label = `${height}p${fps > 30 ? fps : ""}`;
+    const t = client.add(magnet, {
+      store: MemoryChunkStore,
+      announce: TRACKERS,
+      strategy: "sequential"
+    }, (readyTorrent) => {
+      clearTimeout(timeout);
+      readyTorrent.files.forEach(f => f.deselect());
+      resolve(readyTorrent);
+    });
+    entry.torrent = t;
+  });
 
-            return {
-              formatId: String(f.format_id),
-              label,
-              height,
-              fps,
-              ext: f.ext || "mp4",
-              hasAudio,
-              filesize: f.filesize || f.filesize_approx || null
-            };
-          });
+  torrents.set(magnet, entry);
+  return entry.promise;
+}
 
-        const byLabel = new Map();
-        for (const fmt of candidates) {
-          const current = byLabel.get(fmt.label);
-          const score = (item) => (item.hasAudio ? 1000 : 0) + item.fps;
-          if (!current || score(fmt) > score(current)) {
-            byLabel.set(fmt.label, fmt);
-          }
-        }
+app.get("/info", async (req, res) => {
+  const magnet = req.query.magnet;
+  if (!magnet) return res.status(400).json({ error: "Sem magnet" });
+  try {
+    const t = await getTorrent(magnet);
+    const entry = torrents.get(magnet);
+    entry.lastAccess = Date.now();
+    const videoFile = t.files.reduce((a, b) => (a.length > b.length ? a : b));
+    videoFile.select(0, videoFile.length - 1, true);
 
-        const qualities = Array.from(byLabel.values()).sort((a, b) => {
-          if (b.height !== a.height) return b.height - a.height;
-          return b.fps - a.fps;
-        });
+    const extSubs = t.files
+      .map((f, idx) => ({ name: f.name.replace(/\.(srt|vtt|ass|ssa)$/i, ""), idx }))
+      .filter((f, i) => /\.(srt|vtt|ass|ssa)$/i.test(t.files.at(i).name));
+    entry.extSubs = extSubs;
 
-        return res.json({
-          title: info.title || "Vídeo do You
+    const isHevcOrDV = /265|hevc|dv|dolby|hdr/i.test(videoFile.name);
+    const cleanTitle = limparNomeFilme(videoFile.name);
+    const maxQualityLabel = detectarResolucaoMaxima(videoFile.name);
+
+    const sizeMB = videoFile.length / (1024 * 1024);
+    const estMin = isHevcOrDV ? Math.round(sizeMB / 180) : Math.round(sizeMB / 25);
+    const durationSec = Math.max(3600, Math.min(14400, estMin * 60));
+
+    res.json({
+      name: cleanTitle,
+      maxQuality: maxQualityLabel,
+      duration: durationSec,
+      peers: t.numPeers,
+      isHevc: isHevcOrDV,
+      audios: entry.audios,
+      subs: [],
+      extSubs: extSubs
+    });
+  } catch (err) {
+    res.status(408).json({ error: err.message });
+  }
+});
+
+app.get("/stream", async (req, res) => {
+  const { magnet, audio = 1, quality = "max", start = 0 } = req.query;
+  try {
+    const t = await getTorrent(magnet);
+    if (torrents.has(magnet)) torrents.get(magnet).lastAccess = Date.now();
+    const file = t.files.reduce((a, b) => (a.length > b.length ? a : b));
+    file.select(0, file.length - 1, true);
+
+    res.writeHead(200, { "Content-Type": "video/mp4" });
+
+    const isHevcOrDV = /265|hevc|dv|dolby|hdr/i.test(file.name);
+    let videoOptions = [];
+
+    if (quality === "max") {
+      videoOptions = isHevcOrDV
+        ? ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.2", "-crf 20", "-pix_fmt yuv420p"]
+        : ["-c:v copy"];
+    } else if (quality === "2160") {
+      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 5.1", "-crf 20", "-pix_fmt yuv420p", "-vf scale=-2:2160"];
+    } else if (quality === "1080") {
+      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.1", "-crf 22", "-pix_fmt yuv420p", "-vf scale=-2:1080"];
+    } else if (quality === "720") {
+      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.1", "-crf 23", "-pix_fmt yuv420p", "-vf scale=-2:720"];
+    } else if (quality === "480") {
+      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v main", "-level 3.1", "-crf 25", "-pix_fmt yuv420p", "-vf scale=-2:480"];
+    } else if (quality === "360") {
+      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v main", "-level 3.0", "-crf 27", "-pix_fmt yuv420p", "-vf scale=-2:360"];
+    }
+
+    const cmd = ffmpeg(file.createReadStream());
+    if (Number(start) > 0) {
+      cmd.seekInput(Number(start));
+    }
+
+    cmd.outputOptions([
+        "-map 0:v:0",
+        "-map 0:" + audio + "?",
+        ...videoOptions,
+        "-c:a aac",
+        "-ac 2",
+        "-b:a 192k",
+        "-movflags frag_keyframe+empty_moov+default_base_moof",
+        "-f mp4"
+      ])
+      .on("error", (e) => console.log("Stream info:", e.message));
+
+    cmd.pipe(res, { end: true });
+  } catch (e) {
+    res.status(500).end();
+  }
+});
+
+app.get("/sub", async (req, res) => {
+  const { magnet, extIdx, start = 0 } = req.query;
+  try {
+    const t = await getTorrent(magnet);
+    res.setHeader("Content-Type", "text/vtt; charset=utf-8");
+    if (extIdx !== undefined) {
+      const cmd = ffmpeg(t.files.at(Number(extIdx)).createReadStream());
+      if (Number(start) > 0) cmd.seekInput(Number(start));
+      cmd.toFormat("webvtt").pipe(res);
+    } else {
+      res.end();
+    }
+  } catch {
+    res.status(500).end();
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`Servidor rodando na porta ${PORT}`);
+});
