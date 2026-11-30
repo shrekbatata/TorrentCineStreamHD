@@ -282,3 +282,14 @@ function mudarLegenda() {
     }
   }, 150);
 }
+window.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const magnetLink = params.get("magnet");
+  if (magnetLink) {
+    const input = document.querySelector("input");
+    const btn = document.querySelector("button");
+    if (input) input.value = magnetLink;
+    if (btn) btn.click();
+  }
+});
+
