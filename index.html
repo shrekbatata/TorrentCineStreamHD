@@ -127,3 +127,68 @@
             <select id="subSel" class="hud-select" onchange="mudarLegenda()"><option value="">Sem Legenda</option></select>
             <select id="qualitySel" class="hud-select" onchange="trocarQualidadeMidia()">
               <option value="max" id="optMaxQuality">Qualidade Máxima (Original)</option>
+                  <video id="player" onclick="togglePlay()" crossorigin="anonymous"></video>
+    <div class="hud-bottom">
+      <div class="seek-bar-box" id="seekBox">
+        <div class="seek-info">
+          <span id="tempoAtualLabel">Assistindo: 00:00:00 (0 min)</span>
+          <span id="duracaoTotalLabel">Duração Total: 00:00:00 (0 min)</span>
+        </div>
+        <div class="seek-controls">
+          <button type="button" class="play-pause-btn" id="playBtn" onclick="togglePlay()">⏸ Pausar</button>
+          <input type="range" id="seekSlider" min="0" max="7200" value="0" onchange="pularSlider(this.value)" oninput="atualizarPreviewTempo(this.value)">
+          <div class="vol-box">
+            <button type="button" class="vol-btn" id="volIcon" onclick="toggleMute()">🔊</button>
+            <input type="range" id="volSlider" min="0" max="1" step="0.05" value="1" oninput="mudarVolume(this.value)" style="max-width: 85px;">
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <div class="movie-info">
+          <div class="movie-title" id="movieTitle">Nenhum vídeo carregado</div>
+          <div class="movie-stats" id="movieStats">Cole um Magnet Link ou URL do YouTube acima</div>
+        </div>
+        <div class="right-controls">
+          <div id="controles" style="display:none; gap:8px; align-items:center;">
+            <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)"></select>
+            <select id="subSel" class="hud-select" onchange="mudarLegenda()"><option value="">Sem Legenda</option></select>
+            <select id="qualitySel" class="hud-select" onchange="trocarQualidadeMidia()">
+              <option value="max" id="optMaxQuality">Qualidade Máxima (Original)</option>
+              <option value="auto" id="optAutoQuality">Automático (Ajusta pela Internet)</option>
+              <optgroup label="Escolher Resolução Manual">
+                <option value="1080">Full HD (1080p)</option>
+                <option value="720">HD (720p)</option>
+                <option value="480">SD (480p)</option>
+                <option value="360">Economia de Dados (360p)</option>
+              </optgroup>
+            </select>
+          </div>
+          <a id="ytDownloadBtn" href="#" class="yt-download-btn">⬇ Baixar MP4</a>
+          <a id="ytMp3Btn" href="#" class="yt-mp3-btn">🎵 Baixar MP3</a>
+          <a href="https://directyp.org" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none;">⚡ Player Alternativo (HD)</a>
+          <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ad-bottom" style="width: 100%; max-width: 1000px; min-height: 90px; margin-top: 20px; display: flex; justify-content: center; align-items: center; background: #141414; border-radius: 8px; overflow: hidden;">
+    <script>
+      atOptions = {
+        'key' : 'a845e55851fc0c2d6c2e763723923109',
+        'format' : 'iframe',
+        'height' : 90,
+        'width' : 728,
+        'params' : {}
+      };
+    </script>
+    <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
+  </div>
+
+  <script src="/app.js"></script>
+  <script data-cfasync="false" src="https://aarems.org"></script>
+  <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
+</body>
+</html>
+
