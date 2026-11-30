@@ -122,7 +122,6 @@ function renderizarHistorico() {
 function ehLinkYouTube(texto) {
   return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\/.+/i.test(texto.trim());
 }
-
 async function carregarMidia() {
   const link = document.getElementById("magnet").value.trim();
   if (!link) return;
@@ -275,7 +274,7 @@ function tocar(offset = 0) {
   if (currentMode === "youtube") {
     const streamUrl = `/yt-stream?url=${encodeURIComponent(currentLink)}&height=${encodeURIComponent(quality)}`;
     const downloadUrl = `/yt-stream?url=${encodeURIComponent(currentLink)}&height=${encodeURIComponent(quality)}&download=1&title=${encodeURIComponent(ytTituloAtual)}`;
-        const mp3Url = `/yt-stream?url=${encodeURIComponent(currentLink)}&format=mp3&download=1&title=${encodeURIComponent(ytTituloAtual)}`;
+    const mp3Url = `/yt-stream?url=${encodeURIComponent(currentLink)}&format=mp3&download=1&title=${encodeURIComponent(ytTituloAtual)}`;
 
     const dlBtn = document.getElementById("ytDownloadBtn");
     if (dlBtn) {
@@ -383,4 +382,3 @@ function mostrarHud() {
 }
 
 renderizarHistorico();
-
