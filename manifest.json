@@ -5,6 +5,13 @@
   "display": "standalone",
   "background_color": "#141414",
   "theme_color": "#e50914",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
   "protocol_handlers": [
     {
       "protocol": "magnet",
