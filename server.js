@@ -300,8 +300,8 @@ app.get("/yt-info", (req, res) => {
   }
 
   execFile(
-    "yt-dlp",
-    ["-J", ...YTDLP_COMMON_ARGS, videoUrl],
+  "yt-dlp",
+  ["-J", "--ignore-no-formats-error", ...YTDLP_COMMON_ARGS, videoUrl],
     { maxBuffer: 15 * 1024 * 1024 },
     (error, stdout, stderr) => {
       if (error) {
@@ -317,7 +317,7 @@ app.get("/yt-info", (req, res) => {
         const formats = Array.isArray(info.formats) ? info.formats : [];
 
         const candidates = formats
-          .filter((f) => f.vcodec && f.vcodec !== "none" && Number(f.height) > 0)
+          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0
           .map((f) => {
             const height = Number(f.height);
             const fps = Number(f.fps) || 30;
@@ -408,11 +408,12 @@ app.get("/yt-stream", (req, res) => {
   }
 
   // MODO VÍDEO MP4
-  let formatSelector = "best[ext=mp4]/best";
+   let formatSelector = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/bestvideo+bestaudio/best";
   if (height !== "best" && height !== "max" && !Number.isNaN(Number(height))) {
     const h = Number(height);
-    formatSelector = `best[height<=${h}][ext=mp4]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`;
+    formatSelector = `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`;
   }
+
 
   res.setHeader("Content-Type", "video/mp4");
   if (download === "1") {
