@@ -315,9 +315,8 @@ app.get("/yt-info", (req, res) => {
       try {
         const info = JSON.parse(stdout);
         const formats = Array.isArray(info.formats) ? info.formats : [];
-
         const candidates = formats
-          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0
+          .filter((f) => f.url && f.vcodec && f.vcodec !== "none" && Number(f.height) > 0))
           .map((f) => {
             const height = Number(f.height);
             const fps = Number(f.fps) || 30;
@@ -335,7 +334,6 @@ app.get("/yt-info", (req, res) => {
             };
           });
 
-        const byLabel = new Map();
         for (const fmt of candidates) {
           const current = byLabel.get(fmt.label);
           const score = (item) => (item.hasAudio ? 1000 : 0) + item.fps;
