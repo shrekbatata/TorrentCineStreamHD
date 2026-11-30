@@ -1,21 +1,21 @@
-FROM node:20-slim
+FROM node:20-bookworm-slim
 
-RUN apt-get update && apt-get install -y \
-    ffmpeg \
-    python3 \
-    build-essential \
-    curl \
-    && curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp \
-    && chmod a+rx /usr/local/bin/yt-dlp \
-    && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ffmpeg python3 python3-pip git ca-certificates && \
+    pip3 install --no-cache-dir --break-system-packages -U yt-dlp bgutil-ytdlp-pot-provider && \
+    git clone --single-branch --branch 1.2.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil && \
+    cd /opt/bgutil/server && \
+    npm install && \
+    npx tsc && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY package.json ./
+COPY package*.json ./
 RUN npm install --omit=dev
 
 COPY . .
 
-EXPOSE 7860
+EXPOSE 3000
 
-CMD ["npm", "start"]
+CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js & exec node server.js"]
