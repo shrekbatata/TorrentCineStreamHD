@@ -18,4 +18,5 @@ COPY . .
 
 EXPOSE 3000
 
-CMD ["sh", "-c", "node /opt/bgutil/server/build/main.js & exec node server.js"]
+ENV NODE_OPTIONS="--max-old-space-size=200"
+CMD ["sh", "-c", "(node /opt/bgutil/server/build/main.js &) && exec node server.js"]
