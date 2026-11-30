@@ -316,8 +316,11 @@ const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}
 
 app.get("/yt-download", async (req, res) => {
   const { url: videoUrl, format = "mp4", quality = "720" } = req.query;
-  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
+  const videoId = extrairVideoIdYouTube(videoUrl);
   if (!videoId) return res.status(400).send("Link do YouTube inválido.");
+
+  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
+
 
   const isAudio = format === "mp3";
 
