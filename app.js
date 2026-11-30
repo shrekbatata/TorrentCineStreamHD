@@ -137,48 +137,52 @@ async function carregarMidia() {
   const dlBtn = document.getElementById("ytDownloadBtn");
   const mp3Btn = document.getElementById("ytMp3Btn");
 
+    const ytIframe = document.getElementById("ytIframe");
+
   if (ehLinkYouTube(link)) {
     currentMode = "youtube";
     if (dlBtn) dlBtn.style.display = "none";
     if (mp3Btn) mp3Btn.style.display = "none";
     titleEl.textContent = "Carregando vídeo do YouTube...";
-    statsEl.textContent = "Obtendo qualidades disponíveis...";
+    statsEl.textContent = "Conectando ao player oficial...";
     controlesEl.style.display = "none";
+    seekBoxEl.style.display = "none";
+
+    video.pause();
+    video.removeAttribute("src");
+    video.style.display = "none";
 
     try {
       const resp = await fetch(`/yt-info?url=${encodeURIComponent(link)}`);
       const data = await resp.json();
-      if (!resp.ok || data.error) {
+      if (!resp.ok || data.error || !data.videoId) {
         titleEl.textContent = "Erro no YouTube";
-        statsEl.textContent = data.error || "Falha ao carregar vídeo.";
+        statsEl.textContent = data.error || "Link do YouTube inválido.";
         return;
       }
 
       ytTituloAtual = data.title || "video";
       titleEl.textContent = ytTituloAtual;
-      totalDuration = data.duration || 3600;
-      seekSlider.max = totalDuration;
-      document.getElementById("duracaoTotalLabel").textContent = `Duração Total: ${formatarTempo(totalDuration)}`;
-      statsEl.textContent = "YouTube HD • Pronto para assistir";
+      statsEl.textContent = `YouTube HD (${data.author || "Oficial"}) • Pronto`;
       salvarNoHistorico(ytTituloAtual, link);
 
-      const qualitySel = document.getElementById("qualitySel");
-      qualitySel.innerHTML = `<option value="best">Qualidade Máxima (YouTube)</option>`;
-      if (Array.isArray(data.qualities)) {
-        data.qualities.forEach(q => {
-          const opt = document.createElement("option");
-          opt.value = String(q.height);
-          opt.textContent = q.label;
-          qualitySel.appendChild(opt);
-        });
+      if (ytIframe) {
+        ytIframe.src = `https://youtube-nocookie.com{encodeURIComponent(data.videoId)}?autoplay=1&rel=0`;
+        ytIframe.style.display = "block";
       }
 
-      document.getElementById("audioSel").style.display = "none";
-      document.getElementById("subSel").style.display = "none";
-      controlesEl.style.display = "flex";
-      seekBoxEl.style.display = "flex";
-
-      tocar(0);
+      if (dlBtn) {
+        dlBtn.href = `/yt-download?url=${encodeURIComponent(link)}&format=mp4&quality=720&title=${encodeURIComponent(ytTituloAtual)}`;
+        dlBtn.target = "_blank";
+        dlBtn.rel = "noopener noreferrer";
+        dlBtn.style.display = "inline-block";
+      }
+      if (mp3Btn) {
+        mp3Btn.href = `/yt-download?url=${encodeURIComponent(link)}&format=mp3&title=${encodeURIComponent(ytTituloAtual)}`;
+        mp3Btn.target = "_blank";
+        mp3Btn.rel = "noopener noreferrer";
+        mp3Btn.style.display = "inline-block";
+      }
     } catch (e) {
       titleEl.textContent = "Erro de conexão";
       statsEl.textContent = e.message;
@@ -187,9 +191,12 @@ async function carregarMidia() {
   }
 
   // MODO TORRENT
-  currentMode = "torrent";
-  if (dlBtn) dlBtn.style.display = "none";
-  if (mp3Btn) mp3Btn.style.display = "none";
+  if (ytIframe) {
+    ytIframe.src = "";
+    ytIframe.style.display = "none";
+  }
+  video.style.display = "block";
+
   titleEl.textContent = "Conectando aos peers...";
   statsEl.textContent = "Buscando metadados do torrent...";
   controlesEl.style.display = "none";
