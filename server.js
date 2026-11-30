@@ -4,7 +4,7 @@ import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
 import { execFile, spawn } from "child_process";
 import path from "path";
-mport fs from "fs";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -272,7 +272,15 @@ app.get("/sub", async (req, res) => {
 
 // --- ROTAS DO YOUTUBE ---
 
-const COOKIES_PATH = "/etc/secrets/yt_cookies.txt";
+const SECRET_COOKIES = "/etc/secrets/yt_cookies.txt";
+const COOKIES_PATH = "/tmp/yt_cookies.txt";
+
+if (fs.existsSync(SECRET_COOKIES)) {
+  fs.copyFileSync(SECRET_COOKIES, COOKIES_PATH);
+  console.log("Cookies do YouTube carregados com sucesso em /tmp!");
+} else {
+  console.log("AVISO: Secret file /etc/secrets/yt_cookies.txt não encontrado.");
+}
 
 const YTDLP_COMMON_ARGS = [
   "--no-playlist",
@@ -282,6 +290,7 @@ const YTDLP_COMMON_ARGS = [
     ? ["--cookies", COOKIES_PATH]
     : ["--extractor-args", "youtube:player_client=android,ios"])
 ];
+
 
 
 app.get("/yt-info", (req, res) => {
