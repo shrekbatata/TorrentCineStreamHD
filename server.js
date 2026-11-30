@@ -313,7 +313,6 @@ const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}
     return res.status(500).json({ error: err.message || "Falha ao obter título do YouTube." });
   }
 });
-
 app.get("/yt-download", (req, res) => {
   const { url: videoUrl, format = "mp4", quality = "720", title = "video" } = req.query;
   const videoId = extrairVideoIdYouTube(videoUrl);
@@ -321,80 +320,82 @@ app.get("/yt-download", (req, res) => {
 
   const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
   const safeName = sanitizeFilename(title);
+  const isAudio = format === "mp3";
+
+  const secretCookies = "/etc/secrets/yt_cookies.txt";
+  const tmpCookies = "/tmp/yt_cookies.txt";
+  if (fs.existsSync(secretCookies) && !fs.existsSync(tmpCookies)) {
+    try { fs.copyFileSync(secretCookies, tmpCookies); } catch {}
+  }
 
   const commonArgs = [
     "--no-playlist",
     "--no-warnings",
     "--force-ipv4",
     "--js-runtimes",
-    "node"
+    "node",
+    ...(fs.existsSync(tmpCookies) ? ["--cookies", tmpCookies] : [])
   ];
 
-  // MODO DOWNLOAD MP3 DIRETO
-  if (format === "mp3") {
-    res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp3"`);
-
-    const args = [
-      "-f",
-      "bestaudio/best",
-      "--extract-audio",
-      "--audio-format",
-      "mp3",
-      "--audio-quality",
-      "0",
-      ...commonArgs,
-      "-o",
-      "-",
-      watchUrl
-    ];
-
-    const proc = spawn("yt-dlp", args);
-    proc.stdout.pipe(res);
-
-    proc.stderr.on("data", (data) => {
-      console.log("yt-dlp mp3:", data.toString());
-    });
-
-    proc.on("error", (err) => {
-      console.error("Erro yt-dlp mp3:", err.message);
-      if (!res.headersSent) res.status(500).end();
-    });
-
-    req.on("close", () => {
-      if (!proc.killed) proc.kill("SIGKILL");
-    });
-    return;
-  }
-
-  // MODO DOWNLOAD MP4 DIRETO
   const h = Number(quality) || 720;
   const formatSelector = `best[height<=${h}][ext=mp4]/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}]/best`;
 
-  res.setHeader("Content-Type", "video/mp4");
-  res.setHeader("Content-Disposition", `attachment; filename="${safeName}.mp4"`);
-
-  const args = [
-    "-f",
-    formatSelector,
-    "--merge-output-format",
-    "mp4",
-    ...commonArgs,
-    "-o",
-    "-",
-    watchUrl
-  ];
+  const args = isAudio
+    ? [
+        "-f",
+        "bestaudio/best",
+        "--extract-audio",
+        "--audio-format",
+        "mp3",
+        "--audio-quality",
+        "0",
+        ...commonArgs,
+        "-o",
+        "-",
+        watchUrl
+      ]
+    : [
+        "-f",
+        formatSelector,
+        "--merge-output-format",
+        "mp4",
+        ...commonArgs,
+        "-o",
+        "-",
+        watchUrl
+      ];
 
   const proc = spawn("yt-dlp", args);
-  proc.stdout.pipe(res);
+  let started = false;
+  let errLogs = "";
 
   proc.stderr.on("data", (data) => {
-    console.log("yt-dlp mp4:", data.toString());
+    errLogs += data.toString();
+  });
+
+  // Só inicia o download no navegador quando os primeiros bytes reais chegarem (evita arquivo 0 bytes)
+  proc.stdout.once("data", (firstChunk) => {
+    started = true;
+    res.setHeader("Content-Type", isAudio ? "audio/mpeg" : "video/mp4");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${safeName}.${isAudio ? "mp3" : "mp4"}"`
+    );
+    res.write(firstChunk);
+    proc.stdout.pipe(res);
+  });
+
+  proc.on("close", (code) => {
+    if (!started && !res.headersSent) {
+      const reason =
+        errLogs.split("\n").find((l) => l.includes("ERROR:")) ||
+        "YouTube bloqueou este vídeo no servidor. Atualize o cookie em aba anônima ou tente outro vídeo.";
+      res.status(502).send(reason);
+    }
   });
 
   proc.on("error", (err) => {
-    console.error("Erro yt-dlp mp4:", err.message);
-    if (!res.headersSent) res.status(500).end();
+    if (!res.headersSent) res.status(500).send(err.message);
   });
 
   req.on("close", () => {
