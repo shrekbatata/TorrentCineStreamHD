@@ -2,9 +2,7 @@ import express from "express";
 import WebTorrent from "webtorrent";
 import MemoryChunkStore from "memory-chunk-store";
 import ffmpeg from "fluent-ffmpeg";
-import { execFile, spawn } from "child_process";
 import path from "path";
-import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,13 +31,16 @@ const client = new WebTorrent({ maxConns: 40, dht: true, lsd: true, webSeeds: tr
 const torrents = new Map();
 
 const TRACKERS = [
-  ["udp", "tracker.bittor.pw:1337/announce"].join("://"),
-  ["udp", "public.popcorn-tracker.org:6969/announce"].join("://"),
-  ["udp", "tracker.dler.org:6969/announce"].join("://"),
-  ["udp", "://desync.com"].join("://"),
-  ["http", "tracker.opentrackr.org:1337/announce"].join("://"),
-  ["wss", "tracker.openwebtorrent.com"].join("://"),
-  ["wss", "tracker.btorrent.xyz"].join("://")
+  "udp://tracker.opentrackr.org:1337/announce",
+  "udp://open.stealth.si:80/announce",
+  "udp://tracker.torrent.eu.org:451/announce",
+  "udp://tracker.bittor.pw:1337/announce",
+  "udp://public.popcorn-tracker.org:6969/announce",
+  "udp://tracker.dler.org:6969/announce",
+  "udp://://desync.com",
+  "http://opentrackr.org",
+  "wss://tracker.openwebtorrent.com",
+  "wss://tracker.btorrent.xyz"
 ];
 
 function limparNomeFilme(rawName) {
@@ -56,33 +57,6 @@ function detectarResolucaoMaxima(rawName) {
   if (/720p/i.test(rawName)) return "720p";
   if (/480p/i.test(rawName)) return "480p";
   return "Original";
-}
-
-function isValidYouTubeUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (!["http:", "https:"].includes(parsed.protocol)) return false;
-    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-    return (
-      host === "youtube.com" ||
-      host === "m.youtube.com" ||
-      host === "music.youtube.com" ||
-      host === "youtu.be"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function sanitizeFilename(title = "video") {
-  return (
-    String(title)
-      .normalize("NFKD")
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "_")
-      .slice(0, 80) || "video"
-  );
 }
 
 // Limpa torrents inativos da RAM após 8 minutos
@@ -198,6 +172,7 @@ app.get("/info", async (req, res) => {
     res.status(408).json({ error: err.message });
   }
 });
+
 app.get("/stream", async (req, res) => {
   const { magnet, audio = 1, quality = "max", start = 0 } = req.query;
   try {
@@ -214,8 +189,6 @@ app.get("/stream", async (req, res) => {
       videoOptions = isHevcOrDV
         ? ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.2", "-crf 20", "-pix_fmt yuv420p"]
         : ["-c:v copy"];
-    } else if (quality === "2160") {
-      videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 5.1", "-crf 20", "-pix_fmt yuv420p", "-vf scale=-2:2160"];
     } else if (quality === "1080") {
       videoOptions = ["-c:v libx264", "-preset ultrafast", "-threads 0", "-profile:v high", "-level 4.1", "-crf 22", "-pix_fmt yuv420p", "-vf scale=-2:1080"];
     } else if (quality === "720") {
@@ -255,152 +228,16 @@ app.get("/stream", async (req, res) => {
 
 app.get("/sub", async (req, res) => {
   const { magnet, extIdx, start = 0 } = req.query;
-  try {
-    const t = await getTorrent(magnet);
-    res.setHeader("Content-Type", "text/vtt; charset=utf-8");
-    if (extIdx !== undefined) {
-      const cmd = ffmpeg(t.files.at(Number(extIdx)).createReadStream());
-      if (Number(start) > 0) cmd.seekInput(Number(start));
-      cmd.toFormat("webvtt").pipe(res);
-    } else {
-      res.end();
-    }
-  } catch {
-    res.status(500).end();
+  const t = await getTorrent(magnet);
+  res.setHeader("Content-Type", "text/vtt; charset=utf-8");
+  if (extIdx !== undefined) {
+    const cmd = ffmpeg(t.files.at(Number(extIdx)).createReadStream());
+    if (Number(start) > 0) cmd.seekInput(Number(start));
+    cmd.toFormat("webvtt").pipe(res);
+  } else {
+    res.end();
   }
 });
 
-// --- ROTAS DO YOUTUBE (SOLUÇÃO 1: OEMBED + DOWNLOAD VIA API EXTERNA) ---
-
-function extrairVideoIdYouTube(rawUrl) {
-  try {
-    const u = new URL(rawUrl);
-    if (u.hostname.includes("youtu.be")) {
-return u.pathname.replace("/", "").split("/")[0];
-    }
-    if (u.searchParams.get("v")) {
-      return u.searchParams.get("v");
-    }
-    const match = u.pathname.match(/\/(shorts|embed|live)\/([^/?#&]+)/);
- if (match) return match[2];
-  } catch {}
-  return "";
-}
-
-app.get("/yt-info", async (req, res) => {
-  const videoUrl = req.query.url;
-  const videoId = extrairVideoIdYouTube(videoUrl);
-  if (!videoId) {
-    return res.status(400).json({ error: "Link do YouTube inválido." });
-  }
-
-  try {
-     const ytHost = "www.youtube" + ".com";
-const watchBase = `https://${ytHost}/watch?v=${encodeURIComponent(videoId)}`;
-const oembedUrl = `https://${ytHost}/oembed?url=${encodeURIComponent(watchBase)}&format=json`;
-
-
-    const resp = await fetch(oembedUrl);
-    if (!resp.ok) throw new Error("Vídeo indisponível ou privado.");
-    const data = await resp.json();
-
-    return res.json({
-      videoId,
-      title: data.title || "Vídeo do YouTube",
-      author: data.author_name || "YouTube"
-    });
-  } catch (err) {
-    return res.status(500).json({ error: err.message || "Falha ao obter título do YouTube." });
-  }
-});
-app.get("/yt-download", (req, res) => {
-  const { url: videoUrl, format = "mp4", quality = "720", title = "video" } = req.query;
-  const videoId = extrairVideoIdYouTube(videoUrl);
-  if (!videoId) return res.status(400).send("Link do YouTube inválido.");
-
-  const watchUrl = "https://www.youtube" + ".com/watch?v=" + videoId;
-  const safeName = sanitizeFilename(title);
-  const isAudio = format === "mp3";
-
-  const secretCookies = "/etc/secrets/yt_cookies.txt";
-  const tmpCookies = "/tmp/yt_cookies.txt";
-  if (fs.existsSync(secretCookies) && !fs.existsSync(tmpCookies)) {
-    try { fs.copyFileSync(secretCookies, tmpCookies); } catch {}
-  }
-
-  const commonArgs = [
-    "--no-playlist",
-    "--no-warnings",
-    "--force-ipv4",
-    "--js-runtimes",
-    "node",
-    ...(fs.existsSync(tmpCookies) ? ["--cookies", tmpCookies] : [])
-  ];
-
-    const h = Number(quality) || 720;
-  const formatSelector = `best[height<=${h}][ext=mp4]/best[ext=mp4]/best[height<=${h}]/best`;
-
-  const args = isAudio
-    ? [
-        "-f",
-        "bestaudio/best",
-        "--extract-audio",
-        "--audio-format",
-        "mp3",
-        "--audio-quality",
-        "0",
-        ...commonArgs,
-        "-o",
-        "-",
-        watchUrl
-      ]
-    : [
-        "-f",
-        formatSelector,
-        ...commonArgs,
-        "-o",
-        "-",
-        watchUrl
-      ];
-
-  const proc = spawn("yt-dlp", args);
-  let started = false;
-  let errLogs = "";
-
-  proc.stderr.on("data", (data) => {
-    errLogs += data.toString();
-  });
-
-  // Só inicia o download no navegador quando os primeiros bytes reais chegarem (evita arquivo 0 bytes)
-  proc.stdout.once("data", (firstChunk) => {
-    started = true;
-    res.setHeader("Content-Type", isAudio ? "audio/mpeg" : "video/mp4");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${safeName}.${isAudio ? "mp3" : "mp4"}"`
-    );
-    res.write(firstChunk);
-    proc.stdout.pipe(res);
-  });
-
-  proc.on("close", (code) => {
-    if (!started && !res.headersSent) {
-      const reason =
-        errLogs.split("\n").find((l) => l.includes("ERROR:")) ||
-        "YouTube bloqueou este vídeo no servidor. Atualize o cookie em aba anônima ou tente outro vídeo.";
-      res.status(502).send(reason);
-    }
-  });
-
-  proc.on("error", (err) => {
-    if (!res.headersSent) res.status(500).send(err.message);
-  });
-
-  req.on("close", () => {
-    if (!proc.killed) proc.kill("SIGKILL");
-  });
-});
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Servidor rodando na porta ${PORT}`);
-});
+app.listen(PORT, "0.0.0.0", () => console.log("Servidor Torrent Cine Stream HD rodando na porta " + PORT));
