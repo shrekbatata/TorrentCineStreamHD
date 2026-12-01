@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Torrent Cine Stream HD - Player Online & YouTube</title>
-  <meta name="description" content="Carregue e assista seus links de vídeo do uTorrent ou YouTube em alta qualidade direto no navegador.">
+  <title>Torrent Cine Stream HD - Player Online</title>
+  <meta name="description" content="Carregue e assista seus links Magnet do uTorrent em alta qualidade direto no navegador.">
   <meta name="google-site-verification" content="lG2Nta1gx94KNAX55Z3K5_UywYaL-BySsCoTSCO7FP8" />
   <link rel="manifest" href="/manifest.json">
 
@@ -61,13 +61,11 @@
     .movie-stats { font-size: 12px; color: #4caf50; }
     .right-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .hud-select, .fullscreen-btn { background: rgba(38,38,38,0.9); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 7px 12px; border-radius: 5px; font-size: 13px; cursor: pointer; font-weight: bold; }
-    .yt-download-btn { background: #2e7d32; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 5px; font-size: 13px; font-weight: bold; text-decoration: none; display: none; }
-    .yt-mp3-btn { background: #6a1b9a; border: 1px solid rgba(255,255,255,0.2); color: #fff; padding: 7px 12px; border-radius: 5px; font-size: 13px; font-weight: bold; text-decoration: none; display: none; }
 
     @media (max-width: 768px) {
       body { padding: 12px; }
       .top-bar, .footer-bar, .right-controls, #controles { flex-direction: column; align-items: stretch; width: 100%; }
-      .top-bar input, .top-bar button, .hud-select, .fullscreen-btn, .yt-download-btn, .yt-mp3-btn { width: 100%; padding: 12px; font-size: 15px; text-align: center; }
+      .top-bar input, .top-bar button, .hud-select, .fullscreen-btn { width: 100%; padding: 12px; font-size: 15px; text-align: center; }
       video { max-height: 45vh; }
       .movie-info { max-width: 100%; }
       .movie-title { white-space: normal; }
@@ -85,7 +83,7 @@
       <button type="button" class="history-close-btn" onclick="toggleHistorySidebar(false)">✕</button>
     </div>
     <div class="history-list" id="historyList">
-      <div class="history-empty">Nenhum vídeo assistido ainda.</div>
+      <div class="history-empty">Nenhum filme assistido ainda.</div>
     </div>
     <div class="history-footer">
       <button type="button" class="history-clear-btn" onclick="limparTodoHistorico()">🗑 Limpar Histórico</button>
@@ -94,24 +92,24 @@
 
   <div class="top-bar">
     <button type="button" class="history-toggle-btn" onclick="toggleHistorySidebar()">☰ Histórico</button>
-    <input type="text" id="magnet" placeholder="Cole o Magnet Link ou Link do YouTube aqui...">
-    <button type="button" class="load-btn" onclick="carregarMidia()">Carregar Vídeo</button>
+    <input type="text" id="magnet" placeholder="Cole o Magnet Link do uTorrent aqui...">
+    <button type="button" class="load-btn" onclick="iniciarFilme()">Carregar Filme</button>
   </div>
 
   <div class="player-wrapper" id="playerBox" onmousemove="mostrarHud()">
     <video id="player" onclick="togglePlay()" crossorigin="anonymous"></video>
-     <iframe id="ytIframe" style="display:none; width:100%; height:75vh; max-height:75vh; border:none; background:#000;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>
+
     <div class="hud-bottom">
       <div class="seek-bar-box" id="seekBox">
         <div class="seek-info">
           <span id="tempoAtualLabel">Assistindo: 00:00:00 (0 min)</span>
-          <span id="duracaoTotalLabel">Duração Total: 00:00:00 (0 min)</span>
+          <span id="duracaoTotalLabel">Duração Total do Filme: 00:00:00 (0 min)</span>
         </div>
         <div class="seek-controls">
           <button type="button" class="play-pause-btn" id="playBtn" onclick="togglePlay()">⏸ Pausar</button>
           <input type="range" id="seekSlider" min="0" max="7200" value="0" onchange="pularSlider(this.value)" oninput="atualizarPreviewTempo(this.value)">
           <div class="vol-box">
-            <button type="button" class="vol-btn" id="volIcon" onclick="toggleMute()">🔊</button>
+            <button type="button" class="vol-btn" id="volIcon" onclick="toggleMute()" title="Mudo / Som">🔊</button>
             <input type="range" id="volSlider" min="0" max="1" step="0.05" value="1" oninput="mudarVolume(this.value)" style="max-width: 85px;">
           </div>
         </div>
@@ -119,14 +117,15 @@
 
       <div class="footer-bar">
         <div class="movie-info">
-          <div class="movie-title" id="movieTitle">Nenhum vídeo carregado</div>
-          <div class="movie-stats" id="movieStats">Cole um Magnet Link ou URL do YouTube acima</div>
+          <div class="movie-title" id="movieTitle">Nenhum filme carregado</div>
+          <div class="movie-stats" id="movieStats">Cole o link acima e clique em Carregar Filme</div>
         </div>
+
         <div class="right-controls">
           <div id="controles" style="display:none; gap:8px; align-items:center;">
-            <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)"></select>
-            <select id="subSel" class="hud-select" onchange="mudarLegenda()"><option value="">Sem Legenda</option></select>
-            <select id="qualitySel" class="hud-select" onchange="trocarQualidadeMidia()">
+            <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)" title="Trocar Áudio"></select>
+            <select id="subSel" class="hud-select" onchange="mudarLegenda()" title="Trocar Legenda"><option value="">Sem Legenda</option></select>
+            <select id="qualitySel" class="hud-select" onchange="tocar(currentOffset)" title="Qualidade e Resolução">
               <option value="max" id="optMaxQuality">Qualidade Máxima (Original)</option>
               <option value="auto" id="optAutoQuality">Automático (Ajusta pela Internet)</option>
               <optgroup label="Escolher Resolução Manual">
@@ -135,32 +134,3 @@
                 <option value="480">SD (480p)</option>
                 <option value="360">Economia de Dados (360p)</option>
               </optgroup>
-            </select>
-          </div>
-          <a id="ytDownloadBtn" href="#" class="yt-download-btn">⬇ Baixar MP4</a>
-          <a id="ytMp3Btn" href="#" class="yt-mp3-btn">🎵 Baixar MP3</a>
-          <a href="https://directyp.org" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none;">⚡ Player Alternativo (HD)</a>
-          <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="ad-bottom" style="width: 100%; max-width: 1000px; min-height: 90px; margin-top: 20px; display: flex; justify-content: center; align-items: center; background: #141414; border-radius: 8px; overflow: hidden;">
-    <script>
-      atOptions = {
-        'key' : 'a845e55851fc0c2d6c2e763723923109',
-        'format' : 'iframe',
-        'height' : 90,
-        'width' : 728,
-        'params' : {}
-      };
-    </script>
-    <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
-  </div>
-
-  <script src="/app.js"></script>
-  <script data-cfasync="false" src="https://aarems.org"></script>
-  <script data-cfasync="false" src="https://bancadeltempoidea.org"></script>
-</body>
-</html>
