@@ -9,7 +9,6 @@ var autoQualityAtual = "1080";
 var baixaVelocidadeCont = 0;
 var HISTORY_KEY = "cine_stream_magnet_history";
 
-// --- GERENCIAMENTO DO HISTÓRICO LATERAL (APENAS MAGNET LINKS) ---
 function obterHistorico() {
   try {
     return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
@@ -108,7 +107,6 @@ function toggleHistorySidebar(forceState) {
   }
 }
 
-// --- CONTROLES DO PLAYER ---
 function formatarTempo(s) {
   s = Math.floor(s || 0);
   var h = Math.floor(s / 3600);
@@ -334,3 +332,5 @@ function iniciarFilme() {
 
 function tocar(startSec) {
   startSec = startSec || 0;
+  currentOffset = startSec;
+  var audio = document.getElementById("audioSel").value || 1;
