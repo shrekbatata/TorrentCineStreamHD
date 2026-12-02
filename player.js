@@ -113,6 +113,11 @@ function iniciarFilme(resumeSec) {
   currentMagnet = document.getElementById("magnet").value.trim();
   if (!linkValido(currentMagnet)) { alert("Cole um link Magnet válido do uTorrent!"); return; }
   startOffsetInicial = resumeSec || 0; jaIniciou = false; autoQualityAtual = "max"; baixaVelocidadeCont = 0;
+    if (currentMagnet.startsWith("http")) {
+    var nomeLimpo = decodeURIComponent(currentMagnet.split("/").pop().replace(/\.mp4$/i, "").replace(/[_-]/g, " "));
+    ativarInterface({ name: nomeLimpo, maxQuality: "HD Direto", duration: 5400, audios: [{ index: 1, lang: "Áudio Original / Dublado" }], subs: [], extSubs: [] });
+    return;
+  }
   document.getElementById("movieTitle").innerText = "Conectando na rede BitTorrent..."; document.getElementById("movieStats").style.color = "#ffb300"; document.getElementById("movieStats").innerText = "Procurando peers e trackers...";
   if (statusTimer) clearInterval(statusTimer);
   statusTimer = setInterval(function () {
@@ -128,7 +133,7 @@ function iniciarFilme(resumeSec) {
 function tocar(startSec) {
   startSec = startSec || 0; currentOffset = startSec;
   var audio = document.getElementById("audioSel").value || 1, selQ = document.getElementById("qualitySel").value || "max", q = selQ === "auto" ? autoQualityAtual : selQ;
-  var v = document.getElementById("player"); v.src = "/stream?magnet=" + encodeURIComponent(currentMagnet) + "&audio=" + audio + "&quality=" + q + "&start=" + startSec; v.load(); v.play();
+    v.src = currentMagnet.startsWith("http") ? currentMagnet : ("/stream?magnet=" + encodeURIComponent(currentMagnet) + "&audio=" + audio + "&quality=" + q + "&start=" + startSec);
   document.getElementById("playBtn").innerText = "⏸ Pausar"; mudarLegenda(); mostrarHud();
 }
 
