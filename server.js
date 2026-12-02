@@ -179,12 +179,15 @@ app.get("/info", async (req, res) => {
 app.get("/stream", async (req, res) => {
   const { magnet, audio = 1, quality = "max", start = 0 } = req.query;
     if (magnet && magnet.startsWith("http")) {
-    const upstream = await fetch(magnet, { headers: req.headers.range ? { Range: req.headers.range } : {} });
-    res.status(upstream.status);
-    upstream.headers.forEach((v, k) => { if (!["content-encoding", "transfer-encoding"].includes(k)) res.setHeader(k, v); });
-    const { Readable } = await import("stream");
-    return Readable.fromWeb(upstream.body).pipe(res);
+    try {
+      const upstream = await fetch(magnet, { headers: req.headers.range ? { Range: req.headers.range } : {} });
+      res.status(upstream.status);
+      upstream.headers.forEach((v, k) => { if (!["content-encoding", "transfer-encoding"].includes(k)) res.setHeader(k, v); });
+      const { Readable } = await import("stream");
+      return Readable.fromWeb(upstream.body).pipe(res);
+    } catch { return res.status(502).end(); }
   }
+
 
   try {
     const t = await getTorrent(magnet);
