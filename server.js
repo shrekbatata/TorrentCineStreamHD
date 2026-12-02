@@ -245,17 +245,33 @@ app.get("/search", async (req, res) => {
   const q = (req.query.q || "").trim();
   if (!q) return res.json([]);
   try {
-            const r = await fetch(["https://yts.mx", "/api/v2/list_movies.json?limit=12&sort_by=seeds&query_term="].join("") + encodeURIComponent(q));
-    const movies = (json?.data?.movies || []).flatMap(m =>
-      (m.torrents || []).map(t => ({
-        title: `${m.title_long} [${t.quality} ${t.type.toUpperCase()}]`,
-        seeds: t.seeds || 0,
-        size: t.size || "",
-                     magnet: `magnet:?xt=urn:btih:${t.hash}&dn=${encodeURIComponent(m.title_long)}&tr=udp://tracker.opentrackr.org:1337/announce&tr=${["wss://tracker", ".openwebtorrent.com"].join("")}`
-      }))
-    ).sort((a, b) => b.seeds - a.seeds).slice(0, 12);
-    res.json(movies);
-  } catch {
+    const apiUrl = ["https://apibay.org", "/q.php?q="].join("") + encodeURIComponent(q);
+    const r = await fetch(apiUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
+    const list = await r.json();
+    if (!Array.isArray(list) || list[0]?.id === "0") return res.json([]);
+
+    const trackers = [
+      "udp://tracker.opentrackr.org:1337/announce",
+      "udp://open.stealth.si:80/announce",
+      ["wss://tracker", ".openwebtorrent.com"].join("")
+    ].map(t => "&tr=" + encodeURIComponent(t)).join("");
+
+    const results = list
+      .filter(item => Number(item.seeders) > 0 && item.info_hash)
+      .slice(0, 12)
+      .map(item => {
+        const gb = (Number(item.size || 0) / (1024 * 1024 * 1024)).toFixed(2);
+        return {
+          title: item.name,
+          seeds: Number(item.seeders),
+          size: gb + " GB",
+          magnet: `magnet:?xt=urn:btih:${item.info_hash}&dn=${encodeURIComponent(item.name)}${trackers}`
+        };
+      });
+
+    res.json(results);
+  } catch (e) {
+    console.log("Search error:", e.message);
     res.json([]);
   }
 });
