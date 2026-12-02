@@ -49,10 +49,14 @@
   </aside>
 
   <div class="top-bar">
+   
     <button type="button" class="history-toggle-btn" onclick="toggleHistorySidebar()">☰ Histórico</button>
     <input type="text" id="magnet" placeholder="Digite o nome do filme ou cole o Magnet Link..." onkeydown="if(event.key==='Enter') acaoPrincipal()">
     <button type="button" class="load-btn" onclick="acaoPrincipal()">Buscar / Carregar</button>
     <div id="searchResults" style="display:none; position:absolute; top:52px; left:0; right:0; background:#181818; border:1px solid #333; border-radius:8px; max-height:320px; overflow-y:auto; z-index:900;"></div>
+  </div>
+  <div style="width:100%; max-width:1000px; margin:-4px 0 12px; font-size:12px; color:#bbb; text-align:center;">
+    ⚡ <b>Dica:</b> Pesquisar o nome do filme na barra acima carrega <b>muito mais rápido</b>. Links <b>Magnet</b> dependem de peers e demoram mais para processar.
   </div>
 
   <div class="player-wrapper" id="playerBox" onmousemove="mostrarHud()" onclick="mostrarHud()">
@@ -68,7 +72,7 @@
         </div>
       </div>
       <div class="footer-bar">
-        <div><div class="movie-title" id="movieTitle">Nenhum filme carregado</div><div class="movie-stats" id="movieStats">Busque pelo nome ou cole um link Magnet</div></div>
+              <div><div class="movie-title" id="movieTitle">Nenhum filme carregado</div><div class="movie-stats" id="movieStats">⚡ Use a busca acima para carregar rápido (Links Magnet demoram mais para conectar nos peers)</div></div>
         <div class="right-controls">
           <div id="controles" style="display:none; gap:8px; align-items:center;">
             <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)"></select>
