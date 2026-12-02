@@ -1,6 +1,6 @@
   res.header("Content-Type", "application/xml");
   res.send(`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://sitemaps.org">
+<urlset xmlns="https://meu-stream-4k.onrender.com/">
   <url>
     <loc>https://onrender.com</loc>
     <lastmod>2026-12-01</lastmod>
