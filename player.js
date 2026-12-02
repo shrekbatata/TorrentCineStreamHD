@@ -133,7 +133,11 @@ function iniciarFilme(resumeSec) {
 function tocar(startSec) {
   startSec = startSec || 0; currentOffset = startSec;
   var audio = document.getElementById("audioSel").value || 1, selQ = document.getElementById("qualitySel").value || "max", q = selQ === "auto" ? autoQualityAtual : selQ;
-     v.src = "/stream?magnet=" + encodeURIComponent(currentMagnet) + "&audio=" + audio + "&quality=" + q + "&start=" + startSec;
+  var v = document.getElementById("player");
+  v.removeAttribute("crossorigin");
+  v.src = "/stream?magnet=" + encodeURIComponent(currentMagnet) + "&audio=" + audio + "&quality=" + q + "&start=" + startSec;
+  v.load();
+  v.play().catch(function(){});
   document.getElementById("playBtn").innerText = "⏸ Pausar"; mudarLegenda(); mostrarHud();
 }
 
