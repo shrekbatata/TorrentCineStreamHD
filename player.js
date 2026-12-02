@@ -63,7 +63,6 @@ function acaoPrincipal() {
     });
   }).catch(function () { box.innerHTML = '<div style="padding:14px;color:#e50914;">Erro na busca.</div>'; });
 }
-
 function compartilharFilme() {
   if (!currentMagnet) { alert("Carregue um filme primeiro para gerar o link!"); return; }
   var url = window.location.origin + "/?magnet=" + encodeURIComponent(currentMagnet);
@@ -130,3 +129,59 @@ function iniciarFilme(resumeSec) {
   currentMagnet = document.getElementById("magnet").value.trim();
   if (!currentMagnet || !currentMagnet.startsWith("magnet:?")) { alert("Cole um link Magnet válido do uTorrent!"); return; }
   startOffsetInicial = resumeSec || 0; jaIniciou = false; autoQualityAtual = "max"; baixaVelocidadeCont = 0;
+  document.getElementById("movieTitle").innerText = "Conectando na rede BitTorrent..."; document.getElementById("movieStats").style.color = "#ffb300"; document.getElementById("movieStats").innerText = "Procurando peers e trackers...";
+  if (statusTimer) clearInterval(statusTimer);
+  statusTimer = setInterval(function () {
+    fetch("/status?magnet=" + encodeURIComponent(currentMagnet)).then(function (r) { return r.json(); }).then(function (s) {
+      document.getElementById("movieStats").innerText = "Status: " + s.status + " | Peers conectados: " + s.peers + " | Velocidade: " + s.speed + " MB/s";
+      if (s.status === "pronto" && !jaIniciou) fetch("/info?magnet=" + encodeURIComponent(currentMagnet)).then(function (res) { return res.json(); }).then(function (d) { if (!d.error) ativarInterface(d); });
+      if (jaIniciou) avaliarQualidadeAutomatica(parseFloat(s.speed || "0"));
+    }).catch(function () {});
+  }, 1500);
+  fetch("/info?magnet=" + encodeURIComponent(currentMagnet)).then(function (r) { return r.json(); }).then(function (d) { if (!d.error) ativarInterface(d); }).catch(function () {});
+}
+
+function tocar(startSec) {
+  startSec = startSec || 0; currentOffset = startSec;
+  var audio = document.getElementById("audioSel").value || 1, selQ = document.getElementById("qualitySel").value || "max", q = selQ === "auto" ? autoQualityAtual : selQ;
+  var v = document.getElementById("player"); v.src = "/stream?magnet=" + encodeURIComponent(currentMagnet) + "&audio=" + audio + "&quality=" + q + "&start=" + startSec; v.load(); v.play();
+  document.getElementById("playBtn").innerText = "⏸ Pausar"; mudarLegenda(); mostrarHud();
+}
+
+function mudarLegenda() {
+  var val = document.getElementById("subSel").value, v = document.getElementById("player");
+  v.querySelectorAll("track").forEach(function (t) { t.remove(); });
+  for (var j = 0; j < v.textTracks.length; j++) v.textTracks.item(j).mode = "disabled";
+  if (!val) return;
+  var tr = document.createElement("track"); tr.kind = "subtitles"; tr.label = "Legenda Ativa"; tr.srclang = "pt"; tr.default = true;
+  tr.src = "/sub?magnet=" + encodeURIComponent(currentMagnet) + "&extIdx=" + val.split(":").at(1) + "&start=" + currentOffset + "&t=" + Date.now();
+  tr.addEventListener("load", function () { if (v.textTracks.length) v.textTracks.item(v.textTracks.length - 1).mode = "showing"; });
+  v.appendChild(tr);
+}
+
+document.addEventListener("keydown", function (e) {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  var p = document.getElementById("player"); if (!p || !currentMagnet) return;
+  if (e.code === "Space") { e.preventDefault(); togglePlay(); }
+  else if (e.code === "ArrowRight") pularSlider(Math.min(totalDurationSec, Math.floor(currentOffset + p.currentTime + 15)));
+  else if (e.code === "ArrowLeft") pularSlider(Math.max(0, Math.floor(currentOffset + p.currentTime - 15)));
+  else if (e.key.toLowerCase() === "f") toggleFullscreen();
+  else if (e.key.toLowerCase() === "m") toggleMute();
+});
+
+window.addEventListener("DOMContentLoaded", function () {
+  renderizarHistorico();
+  var p = document.getElementById("player");
+  if (p) {
+    p.addEventListener("pause", mostrarHud);
+    p.addEventListener("play", mostrarHud);
+    p.addEventListener("timeupdate", function () {
+      var r = Math.floor(currentOffset + p.currentTime);
+      document.getElementById("tempoAtualLabel").innerText = "Assistindo: " + formatarTempo(r) + " (" + Math.floor(r / 60) + " min)";
+      if (totalDurationSec > 0) document.getElementById("seekSlider").value = Math.min(totalDurationSec, r);
+      if (r - ultimoSaveProg >= 10) { ultimoSaveProg = r; salvarNoHistorico(null, currentMagnet, r); }
+    });
+  }
+  var m = new URLSearchParams(window.location.search).get("magnet");
+  if (m && m.startsWith("magnet:?")) { document.getElementById("magnet").value = m; iniciarFilme(0); }
+});
