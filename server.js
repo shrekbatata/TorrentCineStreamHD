@@ -245,10 +245,13 @@ app.get("/search", async (req, res) => {
   const q = (req.query.q || "").trim();
   if (!q) return res.json([]);
   try {
-    const apiUrl = ["https://apibay.org", "/q.php?q="].join("") + encodeURIComponent(q);
-    const r = await fetch(apiUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
-    const list = await r.json();
-    if (!Array.isArray(list) || list[0]?.id === "0") return res.json([]);
+    const base = ["https://archive.org", "/advancedsearch.php"].join("");
+    const query = `(${q}) AND mediatype:(movies)`;
+    const url = `${base}?q=${encodeURIComponent(query)}&fl[]=identifier,title,item_size&sort[]=downloads+desc&rows=12&page=1&output=json`;
+
+    const r = await fetch(url, { headers: { "User-Agent": "TorrentCineStreamHD/1.0" } });
+    const data = await r.json();
+    const docs = data?.response?.docs || [];
 
     const trackers = [
       "udp://tracker.opentrackr.org:1337/announce",
@@ -256,25 +259,36 @@ app.get("/search", async (req, res) => {
       ["wss://tracker", ".openwebtorrent.com"].join("")
     ].map(t => "&tr=" + encodeURIComponent(t)).join("");
 
-    const results = list
-      .filter(item => Number(item.seeders) > 0 && item.info_hash)
-      .slice(0, 12)
-      .map(item => {
-        const gb = (Number(item.size || 0) / (1024 * 1024 * 1024)).toFixed(2);
-        return {
-          title: item.name,
-          seeds: Number(item.seeders),
-          size: gb + " GB",
-          magnet: `magnet:?xt=urn:btih:${item.info_hash}&dn=${encodeURIComponent(item.name)}${trackers}`
-        };
-      });
+    const results = await Promise.all(
+      docs.slice(0, 8).map(async (doc) => {
+        try {
+          const metaUrl = ["https://archive.org", "/metadata/"].join("") + encodeURIComponent(doc.identifier);
+          const mr = await fetch(metaUrl);
+          const meta = await mr.json();
+          const torrentFile = (meta?.files || []).find(f => f.name && f.name.endsWith("_archive.torrent"));
+          if (!torrentFile) return null;
 
-    res.json(results);
+          const torrentLink = ["https://archive.org", "/download/"].join("") + `${doc.identifier}/${encodeURIComponent(torrentFile.name)}`;
+          const gb = ((Number(doc.item_size) || 800000000) / (1024 * 1024 * 1024)).toFixed(2);
+          return {
+            title: doc.title || doc.identifier,
+            seeds: 50,
+            size: gb + " GB",
+            magnet: `magnet:?xt=urn:btih:${meta.metadata?.btih || ""}&dn=${encodeURIComponent(doc.title || doc.identifier)}&ws=${encodeURIComponent(["https://archive.org", "/download/"].join("") + doc.identifier + "/")}${trackers}`
+          };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    res.json(results.filter(item => item && item.magnet.includes("btih:") && !item.magnet.includes("btih:&")));
   } catch (e) {
     console.log("Search error:", e.message);
     res.json([]);
   }
 });
+
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, "0.0.0.0", () => console.log("Servidor Torrent Cine Stream HD rodando na porta " + PORT));
