@@ -8,18 +8,22 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: sans-serif; background: #0b0b0b; color: #fff; display: flex; flex-direction: column; align-items: center; padding: 25px; overflow-x: hidden; }
-    .top-bar { display: flex; gap: 10px; width: 100%; max-width: 1000px; margin-bottom: 12px; align-items: center; position: relative; }
+    .top-bar { display: flex; gap: 10px; width: 100%; max-width: 1000px; margin-bottom: 12px; align-items: center; position: relative; flex-wrap: wrap; }
     .history-toggle-btn, .hud-select, .fullscreen-btn { background: #1c1c1c; color: #fff; border: 1px solid #333; padding: 10px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: bold; }
-    .top-bar input { flex: 1; padding: 12px 15px; border-radius: 6px; border: 1px solid #333; background: #161616; color: #fff; font-size: 14px; }
+    .top-bar input { flex: 1; min-width: 200px; padding: 12px 15px; border-radius: 6px; border: 1px solid #333; background: #161616; color: #fff; font-size: 14px; }
     .top-bar button.load-btn { padding: 12px 22px; border-radius: 6px; border: none; background: #1976d2; color: #fff; font-weight: bold; cursor: pointer; font-size: 14px; }
+    .auth-btn { background: #2e7d32; color: #fff; border: none; padding: 10px 14px; border-radius: 6px; font-size: 13px; cursor: pointer; font-weight: bold; }
+    .auth-btn.logged { background: #1c1c1c; border: 1px solid #4caf50; color: #4caf50; }
     .history-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 998; display: none; }
     .history-backdrop.open { display: block; }
     .history-sidebar { position: fixed; top: 0; left: 0; width: 310px; max-width: 85vw; height: 100vh; background: #141414; border-right: 1px solid #2b2b2b; z-index: 999; display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.28s ease; }
     .history-sidebar.open { transform: translateX(0); }
     .history-header, .history-footer { padding: 15px; border-bottom: 1px solid #262626; display: flex; justify-content: space-between; align-items: center; background: #181818; }
     .history-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .history-item { background: #1d1d1d; border: 1px solid #2a2a2a; border-radius: 6px; padding: 11px; display: flex; justify-content: space-between; cursor: pointer; }
-    .history-del-btn { background: transparent; border: none; color: #777; font-size: 15px; cursor: pointer; }
+    .history-item { background: #1d1d1d; border: 1px solid #2a2a2a; border-radius: 6px; padding: 11px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 13px; }
+    .history-item:hover { border-color: #1976d2; }
+    .history-del-btn { background: transparent; border: none; color: #777; font-size: 15px; cursor: pointer; padding: 2px 6px; }
+    .history-del-btn:hover { color: #e50914; }
     .history-clear-btn { width: 100%; padding: 9px; border-radius: 5px; border: 1px solid #333; background: #222; color: #ccc; font-weight: bold; cursor: pointer; }
     .player-wrapper { position: relative; width: 100%; max-width: 1000px; background: #000; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
     video { width: 100%; display: block; max-height: 75vh; background: #000; cursor: pointer; }
@@ -38,27 +42,58 @@
     .movie-title { font-size: 16px; font-weight: bold; }
     .movie-stats { font-size: 12px; color: #4caf50; }
     .right-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    /* Modal de Login/Cadastro */
+    .auth-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 1000; justify-content: center; align-items: center; }
+    .auth-box { background: #181818; border: 1px solid #333; padding: 24px; border-radius: 8px; width: 90%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; }
+    .auth-box input { padding: 11px; border-radius: 6px; border: 1px solid #333; background: #111; color: #fff; font-size: 14px; }
   </style>
 </head>
 <body>
+  <!-- MODAL DE CADASTRO / LOGIN -->
+  <div class="auth-modal" id="authModal">
+    <div class="auth-box">
+      <h3 style="margin:0;">👤 Conta do Usuário</h3>
+      <p style="font-size:12px; color:#aaa;">Entre ou crie um usuário para salvar seu histórico individual.</p>
+      <input type="text" id="authUser" placeholder="Nome de usuário">
+      <input type="password" id="authPass" placeholder="Senha">
+      <div style="display:flex; gap:8px; margin-top:4px;">
+        <button type="button" onclick="entrarOuCadastrar()" style="flex:1; background:#1976d2; color:#fff; border:none; padding:10px; border-radius:6px; font-weight:bold; cursor:pointer;">Entrar / Criar</button>
+        <button type="button" onclick="fecharModalAuth()" style="background:#333; color:#fff; border:none; padding:10px 14px; border-radius:6px; cursor:pointer;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIDEBAR DO HISTÓRICO -->
   <div class="history-backdrop" id="historyBackdrop" onclick="toggleHistorySidebar(false)"></div>
   <aside class="history-sidebar" id="historySidebar">
-    <div class="history-header"><h3>🎬 Histórico</h3><button type="button" onclick="toggleHistorySidebar(false)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button></div>
+    <div class="history-header">
+      <div>
+        <h3 style="font-size:16px;">🎬 Histórico</h3>
+        <small id="historyUserLabel" style="color:#4caf50; font-size:11px;">Modo Visitante</small>
+      </div>
+      <button type="button" onclick="toggleHistorySidebar(false)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button>
+    </div>
     <div class="history-list" id="historyList"></div>
-    <div class="history-footer"><button type="button" class="history-clear-btn" onclick="limparTodoHistorico()">🗑 Limpar Histórico</button></div>
+    <div class="history-footer" style="flex-direction:column; gap:8px;">
+      <button type="button" class="history-clear-btn" onclick="limparTodoHistorico()">🗑 Limpar Histórico</button>
+      <button type="button" id="btnSidebarLogout" class="history-clear-btn" onclick="sairConta()" style="display:none; color:#f87171; border-color:#522;">🚪 Sair da Conta</button>
+    </div>
   </aside>
 
+  <!-- BARRA SUPERIOR -->
   <div class="top-bar">
-   
     <button type="button" class="history-toggle-btn" onclick="toggleHistorySidebar()">☰ Histórico</button>
+    <button type="button" class="auth-btn" id="btnUserTop" onclick="abrirModalAuth()">👤 Entrar</button>
     <input type="text" id="magnet" placeholder="Digite o nome do filme ou cole o Magnet Link..." onkeydown="if(event.key==='Enter') acaoPrincipal()">
     <button type="button" class="load-btn" onclick="acaoPrincipal()">Buscar / Carregar</button>
     <div id="searchResults" style="display:none; position:absolute; top:52px; left:0; right:0; background:#181818; border:1px solid #333; border-radius:8px; max-height:320px; overflow-y:auto; z-index:900;"></div>
   </div>
+
   <div style="width:100%; max-width:1000px; margin:-4px 0 12px; font-size:12px; color:#bbb; text-align:center;">
     ⚡ <b>Dica:</b> Pesquisar o nome do filme na barra acima carrega <b>muito mais rápido</b>. Links <b>Magnet</b> dependem de peers e demoram mais para processar.
   </div>
 
+  <!-- PLAYER -->
   <div class="player-wrapper" id="playerBox" onmousemove="mostrarHud()" onclick="mostrarHud()">
     <video id="player" onclick="togglePlay()" crossorigin="anonymous"></video>
     <div class="hud-bottom" onmousemove="event.stopPropagation(); mostrarHud()">
@@ -72,39 +107,13 @@
         </div>
       </div>
       <div class="footer-bar">
-              <div><div class="movie-title" id="movieTitle">Nenhum filme carregado</div><div class="movie-stats" id="movieStats">⚡ Use a busca acima para carregar rápido (Links Magnet demoram mais para conectar nos peers)</div></div>
+        <div>
+          <div class="movie-title" id="movieTitle">Nenhum filme carregado</div>
+          <div class="movie-stats" id="movieStats">⚡ Use a busca acima para carregar rápido (Links Magnet demoram mais para conectar nos peers)</div>
+        </div>
         <div class="right-controls">
           <div id="controles" style="display:none; gap:8px; align-items:center;">
             <select id="audioSel" class="hud-select" onchange="tocar(currentOffset)"></select>
             <select id="subSel" class="hud-select" onchange="mudarLegenda()"><option value="">Sem Legenda</option></select>
             <select id="qualitySel" class="hud-select" onchange="tocar(currentOffset)">
               <option value="max" id="optMaxQuality">Qualidade Máxima</option>
-              <option value="auto" id="optAutoQuality">Automático</option>
-              <option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option>
-            </select>
-          </div>
-          <button type="button" class="fullscreen-btn" onclick="compartilharFilme()">🔗 Compartilhar</button>
-          <a href="https://directyp.org/4/392e05d80c70425fdf67e7c82ff8b0ef" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration:none;background:#2e7d32;">⚡ Player Alternativo (HD)</a>
-          <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-    <div id="ad-bottom" style="width:100%;max-width:1000px;min-height:90px;margin-top:20px;display:flex;justify-content:center;align-items:center;background:#141414;border-radius:8px;overflow:hidden;">
-    <script>
-      atOptions = {
-        'key' : '47e96038a3d431bf790b1719f4ee4c52',
-        'format' : 'iframe',
-        'height' : 90,
-        'width' : 728,
-        'params' : {}
-      };
-    </script>
-    <script data-cfasync="false" src="https://bancadeltempoidea.org/22/47e96038a3d431bf790b1719f4ee4c52"></script>
-  </div>
-
-
-  <script src="/player.js"></script>
-</body>
-</html>
