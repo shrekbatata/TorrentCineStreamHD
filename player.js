@@ -1,8 +1,9 @@
 var currentMagnet = "", statusTimer = null, totalDurationSec = 7200, currentOffset = 0, jaIniciou = false, hudTimer = null, lastVolume = 1, autoQualityAtual = "1080", baixaVelocidadeCont = 0, HISTORY_KEY = "cine_stream_magnet_history", startOffsetInicial = 0, ultimoSaveProg = 0;
 
+function linkValido(u) { return u && (u.startsWith("magnet:?") || u.startsWith("http://") || u.startsWith("https://")); }
 function obterHistorico() { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (e) { return []; } }
 function salvarNoHistorico(nome, magnet, progressoSec) {
-  if (!magnet || !magnet.startsWith("magnet:?")) return;
+  if (!linkValido(magnet)) return;
   var lista = obterHistorico(), existente = lista.find(function (i) { return i.magnet === magnet; });
   var prog = typeof progressoSec === "number" ? progressoSec : (existente ? existente.progress || 0 : 0);
   var tituloFinal = nome || (existente ? existente.name : "Filme Torrent");
@@ -46,7 +47,7 @@ function toggleHistorySidebar(f) {
 function acaoPrincipal() {
   var val = document.getElementById("magnet").value.trim();
   if (!val) return;
-  if (val.startsWith("magnet:?")) { document.getElementById("searchResults").style.display = "none"; iniciarFilme(0); return; }
+  if (linkValido(val)) { document.getElementById("searchResults").style.display = "none"; iniciarFilme(0); return; }
   var box = document.getElementById("searchResults");
   box.style.display = "block"; box.innerHTML = '<div style="padding:14px;color:#ffb300;">🔍 Buscando "' + val + '"...</div>';
   fetch("/search?q=" + encodeURIComponent(val)).then(function (r) { return r.json(); }).then(function (items) {
@@ -71,27 +72,10 @@ function compartilharFilme() {
 }
 
 function formatarTempo(s) { s = Math.floor(s || 0); return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map(function (v) { return String(v).padStart(2, "0"); }).join(":"); }
-
-function togglePlay() {
-  var v = document.getElementById("player"), b = document.getElementById("playBtn");
-  if (v.paused) { v.play(); b.innerText = "⏸ Pausar"; }
-  else { v.pause(); b.innerText = "▶ Tocar"; }
-  mostrarHud();
-}
-
+function togglePlay() { var v = document.getElementById("player"), b = document.getElementById("playBtn"); if (v.paused) { v.play(); b.innerText = "⏸ Pausar"; } else { v.pause(); b.innerText = "▶ Tocar"; } mostrarHud(); }
 function mudarVolume(val) { var n = Math.max(0, Math.min(1, Number(val))), v = document.getElementById("player"); v.volume = n; v.muted = (n === 0); if (n > 0) lastVolume = n; document.getElementById("volSlider").value = n; document.getElementById("volIcon").innerText = n === 0 ? "🔇" : (n < 0.5 ? "🔉" : "🔊"); }
 function toggleMute() { var v = document.getElementById("player"); if (v.muted || v.volume === 0) mudarVolume(lastVolume || 1); else { lastVolume = v.volume || 1; mudarVolume(0); } }
-
-function mostrarHud() {
-  var box = document.getElementById("playerBox"), v = document.getElementById("player");
-  if (!box) return;
-  box.classList.remove("hide-hud");
-  clearTimeout(hudTimer);
-  if (document.fullscreenElement && v && !v.paused) {
-    hudTimer = setTimeout(function () { box.classList.add("hide-hud"); }, 3000);
-  }
-}
-
+function mostrarHud() { var box = document.getElementById("playerBox"), v = document.getElementById("player"); if (!box) return; box.classList.remove("hide-hud"); clearTimeout(hudTimer); if (document.fullscreenElement && v && !v.paused) hudTimer = setTimeout(function () { box.classList.add("hide-hud"); }, 3000); }
 document.addEventListener("fullscreenchange", mostrarHud);
 function toggleFullscreen() { var box = document.getElementById("playerBox"); if (!document.fullscreenElement) box.requestFullscreen(); else document.exitFullscreen(); }
 function atualizarPreviewTempo(val) { document.getElementById("tempoAtualLabel").innerText = "Pular para: " + formatarTempo(val) + " (" + Math.floor(val / 60) + " min)"; }
@@ -127,7 +111,7 @@ function avaliarQualidadeAutomatica(speedMB) {
 
 function iniciarFilme(resumeSec) {
   currentMagnet = document.getElementById("magnet").value.trim();
-  if (!currentMagnet || !currentMagnet.startsWith("magnet:?")) { alert("Cole um link Magnet válido do uTorrent!"); return; }
+  if (!linkValido(currentMagnet)) { alert("Cole um link Magnet válido do uTorrent!"); return; }
   startOffsetInicial = resumeSec || 0; jaIniciou = false; autoQualityAtual = "max"; baixaVelocidadeCont = 0;
   document.getElementById("movieTitle").innerText = "Conectando na rede BitTorrent..."; document.getElementById("movieStats").style.color = "#ffb300"; document.getElementById("movieStats").innerText = "Procurando peers e trackers...";
   if (statusTimer) clearInterval(statusTimer);
@@ -183,5 +167,5 @@ window.addEventListener("DOMContentLoaded", function () {
     });
   }
   var m = new URLSearchParams(window.location.search).get("magnet");
-  if (m && m.startsWith("magnet:?")) { document.getElementById("magnet").value = m; iniciarFilme(0); }
+  if (linkValido(m)) { document.getElementById("magnet").value = m; iniciarFilme(0); }
 });
