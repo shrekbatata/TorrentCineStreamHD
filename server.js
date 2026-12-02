@@ -193,6 +193,15 @@ app.get("/stream", async (req, res) => {
     const t = await getTorrent(magnet);
     if (torrents.has(magnet)) torrents.get(magnet).lastAccess = Date.now();
     const file = t.files.reduce((a, b) => (a.length > b.length ? a : b));
+          if (t && file && t.pieceLength) {
+      const firstPiece = Math.floor(file.offset / t.pieceLength);
+      const lastPiece = Math.floor((file.offset + file.length - 1) / t.pieceLength);
+      const headEnd = Math.min(lastPiece, firstPiece + Math.ceil((15 * 1024 * 1024) / t.pieceLength));
+      const tailStart = Math.max(firstPiece, lastPiece - Math.ceil((5 * 1024 * 1024) / t.pieceLength));
+      t.select(firstPiece, headEnd, true);
+      t.select(tailStart, lastPiece, true);
+    }
+
 
     res.writeHead(200, { "Content-Type": "video/mp4" });
 
