@@ -247,30 +247,30 @@ app.get("/search", async (req, res) => {
   try {
     const base = ["https://archive.org", "/advancedsearch.php"].join("");
     const query = `title:(${q}) AND mediatype:(movies) AND format:(MPEG4)`;
-    const url = `${base}?q=${encodeURIComponent(query)}&fl[]=identifier,title,item_size&sort[]=downloads+desc&rows=10&page=1&output=json`;
-
+    const url = `${base}?q=${encodeURIComponent(query)}&fl[]=identifier,title,item_size&sort[]=downloads+desc&rows=8&page=1&output=json`;
     const r = await fetch(url);
     const data = await r.json();
     const docs = data?.response?.docs || [];
 
-    const results = docs.map(doc => {
-      const gb = ((Number(doc.item_size) || 700000000) / (1024 * 1024 * 1024)).toFixed(2);
-      const torrentUrl = ["https://archive.org", "/download/"].join("") + `${doc.identifier}/${doc.identifier}_archive.torrent`;
-      return {
-        title: Array.isArray(doc.title) ? doc.title[0] : (doc.title || doc.identifier),
-        seeds: 50,
-        size: gb + " GB",
-        magnet: torrentUrl
-      };
-    });
-
-    res.json(results);
-  } catch (e) {
-    console.log("Search error:", e.message);
-    res.json([]);
-  }
+    const results = await Promise.all(docs.map(async (doc) => {
+      try {
+        const mr = await fetch(["https://archive.org", "/metadata/"].join("") + encodeURIComponent(doc.identifier));
+        const meta = await mr.json();
+        const mp4 = (meta?.files || []).find(f => f.name && f.name.toLowerCase().endsWith(".mp4") && !f.name.includes(".ia.mp4"))
+                 || (meta?.files || []).find(f => f.name && f.name.toLowerCase().endsWith(".mp4"));
+        if (!mp4) return null;
+        const gb = ((Number(mp4.size || doc.item_size) || 700000000) / (1024 * 1024 * 1024)).toFixed(2);
+        return {
+          title: Array.isArray(doc.title) ? doc.title[0] : (doc.title || doc.identifier),
+          seeds: 100,
+          size: gb + " GB",
+          magnet: ["https://archive.org", "/download/"].join("") + `${doc.identifier}/${encodeURIComponent(mp4.name)}`
+        };
+      } catch { return null; }
+    }));
+    res.json(results.filter(Boolean));
+  } catch { res.json([]); }
 });
-
 
 
 const PORT = process.env.PORT || 3000;
