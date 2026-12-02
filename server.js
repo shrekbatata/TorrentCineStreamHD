@@ -241,6 +241,24 @@ app.get("/sub", async (req, res) => {
     res.end();
   }
 });
+app.get("/search", async (req, res) => {
+  const q = (req.query.q || "").trim();
+  if (!q) return res.json([]);
+  try {
+            const r = await fetch(["https://yts.mx", "/api/v2/list_movies.json?limit=12&sort_by=seeds&query_term="].join("") + encodeURIComponent(q));
+    const movies = (json?.data?.movies || []).flatMap(m =>
+      (m.torrents || []).map(t => ({
+        title: `${m.title_long} [${t.quality} ${t.type.toUpperCase()}]`,
+        seeds: t.seeds || 0,
+        size: t.size || "",
+                     magnet: `magnet:?xt=urn:btih:${t.hash}&dn=${encodeURIComponent(m.title_long)}&tr=udp://tracker.opentrackr.org:1337/announce&tr=${["wss://tracker", ".openwebtorrent.com"].join("")}`
+      }))
+    ).sort((a, b) => b.seeds - a.seeds).slice(0, 12);
+    res.json(movies);
+  } catch {
+    res.json([]);
+  }
+});
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, "0.0.0.0", () => console.log("Servidor Torrent Cine Stream HD rodando na porta " + PORT));
