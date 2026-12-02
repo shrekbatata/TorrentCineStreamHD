@@ -90,11 +90,13 @@
     </div>
   </aside>
 
-  <div class="top-bar">
+    <div class="top-bar" style="position: relative;">
     <button type="button" class="history-toggle-btn" onclick="toggleHistorySidebar()">☰ Histórico</button>
-    <input type="text" id="magnet" placeholder="Cole o Magnet Link do uTorrent aqui...">
-    <button type="button" class="load-btn" onclick="iniciarFilme()">Carregar Filme</button>
+    <input type="text" id="magnet" placeholder="Digite o nome do filme ou cole o Magnet Link..." onkeydown="if(event.key==='Enter') acaoPrincipal()">
+    <button type="button" class="load-btn" onclick="acaoPrincipal()">Buscar / Carregar</button>
+    <div id="searchResults" style="display:none; position:absolute; top:52px; left:0; right:0; background:#181818; border:1px solid #333; border-radius:8px; max-height:320px; overflow-y:auto; z-index:900; box-shadow:0 12px 30px rgba(0,0,0,0.9);"></div>
   </div>
+
 
   <div class="player-wrapper" id="playerBox" onmousemove="mostrarHud()">
     <video id="player" onclick="togglePlay()" crossorigin="anonymous"></video>
@@ -136,6 +138,12 @@
               </optgroup>
             </select>
           </div>
+                    <label class="fullscreen-btn" style="cursor:pointer;" title="Carregar legenda .srt ou .vtt do dispositivo">
+            📄 + Legenda (.srt)
+            <input type="file" accept=".srt,.vtt" style="display:none;" onchange="carregarLegendaLocal(this.files[0])">
+          </label>
+          <button type="button" class="fullscreen-btn" onclick="compartilharFilme()" title="Copiar link direto para WhatsApp">🔗 Compartilhar</button>
+
           <a href="https://directyp.org/4/392e05d80c70425fdf67e7c82ff8b0ef" target="_blank" rel="noopener noreferrer" class="fullscreen-btn" style="text-decoration: none; background: #2e7d32;">⚡ Player Alternativo (4k)</a>
           <button type="button" class="fullscreen-btn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
         </div>
