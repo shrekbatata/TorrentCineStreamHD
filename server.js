@@ -14,9 +14,12 @@ app.get("/sitemap.xml", (req, res) => {
 <urlset xmlns="http://sitemaps.org">
   <url>
     <loc>https://onrender.com</loc>
+    <lastmod>2026-12-01</lastmod>
+    <priority>1.0</priority>
   </url>
 </urlset>`);
 });
+
 
 app.get("/manifest.json", (req, res) => {
   res.sendFile(path.join(__dirname, "manifest.json"));
