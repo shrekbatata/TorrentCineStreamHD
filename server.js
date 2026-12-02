@@ -246,48 +246,31 @@ app.get("/search", async (req, res) => {
   if (!q) return res.json([]);
   try {
     const base = ["https://archive.org", "/advancedsearch.php"].join("");
-    const query = `(${q}) AND mediatype:(movies)`;
-    const url = `${base}?q=${encodeURIComponent(query)}&fl[]=identifier,title,item_size&sort[]=downloads+desc&rows=12&page=1&output=json`;
+    const query = `title:(${q}) AND mediatype:(movies) AND format:(MPEG4)`;
+    const url = `${base}?q=${encodeURIComponent(query)}&fl[]=identifier,title,item_size&sort[]=downloads+desc&rows=10&page=1&output=json`;
 
-    const r = await fetch(url, { headers: { "User-Agent": "TorrentCineStreamHD/1.0" } });
+    const r = await fetch(url);
     const data = await r.json();
     const docs = data?.response?.docs || [];
 
-    const trackers = [
-      "udp://tracker.opentrackr.org:1337/announce",
-      "udp://open.stealth.si:80/announce",
-      ["wss://tracker", ".openwebtorrent.com"].join("")
-    ].map(t => "&tr=" + encodeURIComponent(t)).join("");
+    const results = docs.map(doc => {
+      const gb = ((Number(doc.item_size) || 700000000) / (1024 * 1024 * 1024)).toFixed(2);
+      const torrentUrl = ["https://archive.org", "/download/"].join("") + `${doc.identifier}/${doc.identifier}_archive.torrent`;
+      return {
+        title: Array.isArray(doc.title) ? doc.title[0] : (doc.title || doc.identifier),
+        seeds: 50,
+        size: gb + " GB",
+        magnet: torrentUrl
+      };
+    });
 
-    const results = await Promise.all(
-      docs.slice(0, 8).map(async (doc) => {
-        try {
-          const metaUrl = ["https://archive.org", "/metadata/"].join("") + encodeURIComponent(doc.identifier);
-          const mr = await fetch(metaUrl);
-          const meta = await mr.json();
-          const torrentFile = (meta?.files || []).find(f => f.name && f.name.endsWith("_archive.torrent"));
-          if (!torrentFile) return null;
-
-          const torrentLink = ["https://archive.org", "/download/"].join("") + `${doc.identifier}/${encodeURIComponent(torrentFile.name)}`;
-          const gb = ((Number(doc.item_size) || 800000000) / (1024 * 1024 * 1024)).toFixed(2);
-          return {
-            title: doc.title || doc.identifier,
-            seeds: 50,
-            size: gb + " GB",
-            magnet: `magnet:?xt=urn:btih:${meta.metadata?.btih || ""}&dn=${encodeURIComponent(doc.title || doc.identifier)}&ws=${encodeURIComponent(["https://archive.org", "/download/"].join("") + doc.identifier + "/")}${trackers}`
-          };
-        } catch {
-          return null;
-        }
-      })
-    );
-
-    res.json(results.filter(item => item && item.magnet.includes("btih:") && !item.magnet.includes("btih:&")));
+    res.json(results);
   } catch (e) {
     console.log("Search error:", e.message);
     res.json([]);
   }
 });
+
 
 
 const PORT = process.env.PORT || 3000;
